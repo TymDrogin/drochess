@@ -1,112 +1,129 @@
-use once_cell::sync::Lazy;
-use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
+//! Zobrist hashing: a 64-bit key for a position, made by XOR-ing one random
+//! key per feature (each piece on its square, the castling rights, the en
+//! passant file and Black to move).
+//!
+//! All keys come from one xorshift stream, computed at compile time, as in
+//! Stockfish. One stream means no two keys repeat, and the keys never change
+//! between builds.
 
-use crate::position::board::*;
 use crate::position::constants::*;
-use crate::position::*;
+use crate::position::Position;
 use crate::types::*;
 
-const SEED: u64 = 1231231;
+const PIECE_KINDS: usize = PIECE_TYPES_NUM * 2;
 
-static PIECE_HASHES: Lazy<[[u64; PIECE_TYPES_NUM * 2]; BOARD_NUM_OF_SQUARES]> =
-    Lazy::new(|| generate_pieces_hashes(SEED));
+/// Every Zobrist key the hash uses.
+pub struct ZobristKeys {
+    /// Indexed by piece (0..6 White, 6..12 Black) and then square.
+    pub pieces: [[u64; BOARD_NUM_OF_SQUARES]; PIECE_KINDS],
+    /// Indexed by the castling rights bits (`CastlingRights::as_u8`).
+    pub castling: [u64; CASTLING_CONFIGURATIONS_NUM],
+    /// Indexed by the file of the en passant square.
+    pub en_passant: [u64; BOARD_SIDE_LENGTH],
+    /// XOR-ed in when Black is to move.
+    pub black_to_move: u64,
+}
 
-static SIDE_HASHES: Lazy<[u64; SIDE_NUM]> = Lazy::new(|| generate_side_hashes(SEED));
+const SEED: u64 = 1070372;
 
-static CASTLING_HASHES: Lazy<[u64; CASTLING_CONFIGURATIONS_NUM]> =
-    Lazy::new(|| generate_castling_hashes(SEED));
+/// The xorshift64* step Stockfish uses. Returns the new state and a key.
+const fn next(state: u64) -> (u64, u64) {
+    let mut s = state;
+    s ^= s >> 12;
+    s ^= s << 25;
+    s ^= s >> 27;
+    (s, s.wrapping_mul(2685821657736338717))
+}
 
-static EN_PASSANT_HASHES: Lazy<[u64; BOARD_SIDE_LENGTH]> =
-    Lazy::new(|| generate_enpassant_hashes(SEED));
+const fn generate_keys() -> ZobristKeys {
+    let mut keys = ZobristKeys {
+        pieces: [[0; BOARD_NUM_OF_SQUARES]; PIECE_KINDS],
+        castling: [0; CASTLING_CONFIGURATIONS_NUM],
+        en_passant: [0; BOARD_SIDE_LENGTH],
+        black_to_move: 0,
+    };
+    let mut state = SEED;
+    let mut key;
+
+    let mut piece = 0;
+    while piece < PIECE_KINDS {
+        let mut square = 0;
+        while square < BOARD_NUM_OF_SQUARES {
+            (state, key) = next(state);
+            keys.pieces[piece][square] = key;
+            square += 1;
+        }
+        piece += 1;
+    }
+    let mut file = 0;
+    while file < BOARD_SIDE_LENGTH {
+        (state, key) = next(state);
+        keys.en_passant[file] = key;
+        file += 1;
+    }
+    let mut rights = 0;
+    while rights < CASTLING_CONFIGURATIONS_NUM {
+        (state, key) = next(state);
+        keys.castling[rights] = key;
+        rights += 1;
+    }
+    (_, key) = next(state);
+    keys.black_to_move = key;
+
+    keys
+}
+
+pub static KEYS: ZobristKeys = generate_keys();
 
 pub struct Zobrist;
 impl Zobrist {
-    // Note that this function generetes always a new hash, incremental hash updates will be added soon
+    /// Computes the hash of a position from scratch.
     pub fn hash(game: &Position) -> u64 {
         let mut hash: u64 = 0;
-        // xor all pieces
 
-        // 0..5 = White pieces, 6..11 = Black pieces
-        for i in 0..6 {
+        for i in 0..PIECE_TYPES_NUM {
             let piece_type = PieceType::from_u8(i as u8);
-
-            // White pieces
             for sq in game.board.get_bitboard_of(piece_type, Side::White) {
-                hash ^= PIECE_HASHES[sq.get_index()][i];
+                hash ^= KEYS.pieces[i][sq.get_index()];
             }
-
-            // Black pieces
-            let black_index = i + PIECE_TYPES_NUM; // 6..11
             for sq in game.board.get_bitboard_of(piece_type, Side::Black) {
-                hash ^= PIECE_HASHES[sq.get_index()][black_index];
+                hash ^= KEYS.pieces[i + PIECE_TYPES_NUM][sq.get_index()];
             }
         }
 
-        // xor castling rights
-        hash ^= CASTLING_HASHES[game.castling_rights.as_u8() as usize];
+        hash ^= KEYS.castling[game.castling_rights.as_u8() as usize];
 
-        // xor en passant square
         if let Some(ep) = game.en_passant {
-            hash ^= EN_PASSANT_HASHES[ep.get_file() as usize];
+            hash ^= KEYS.en_passant[ep.get_file() as usize];
         }
 
-        // xor side to move
-        hash ^= SIDE_HASHES[game.side_to_move as usize];
+        if game.side_to_move == Side::Black {
+            hash ^= KEYS.black_to_move;
+        }
 
         hash
     }
 }
 
-fn generate_pieces_hashes(seed: u64) -> [[u64; PIECE_TYPES_NUM * 2]; BOARD_NUM_OF_SQUARES] {
-    let mut rng = StdRng::seed_from_u64(seed);
-    let mut array: [[u64; 12]; 64] = [[0; PIECE_TYPES_NUM * 2]; BOARD_NUM_OF_SQUARES];
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
 
-    let mut i = 0;
-    while i < BOARD_NUM_OF_SQUARES {
-        let mut j = 0;
-        while j < PIECE_TYPES_NUM * 2 {
-            let hash = rng.random();
-            array[i][j] = hash;
-            j += 1;
-        }
-        i += 1;
+    fn all_keys() -> Vec<u64> {
+        let mut keys: Vec<u64> = KEYS.pieces.iter().flatten().copied().collect();
+        keys.extend(KEYS.castling.iter());
+        keys.extend(KEYS.en_passant.iter());
+        keys.push(KEYS.black_to_move);
+        keys
     }
-    array
-}
-fn generate_side_hashes(seed: u64) -> [u64; SIDE_NUM] {
-    let mut rng = StdRng::seed_from_u64(seed);
-    let mut array = [0u64; SIDE_NUM];
 
-    let mut i = 0;
-    while i < SIDE_NUM {
-        let hash = rng.random();
-        array[i] = hash;
-        i += 1;
+    #[test]
+    fn keys_are_distinct_and_nonzero() {
+        let keys = all_keys();
+        assert_eq!(keys.len(), 12 * 64 + 16 + 8 + 1);
+        assert!(keys.iter().all(|k| *k != 0), "a key is zero");
+        let unique: HashSet<u64> = keys.iter().copied().collect();
+        assert_eq!(unique.len(), keys.len(), "two keys are equal");
     }
-    array
-}
-fn generate_castling_hashes(seed: u64) -> [u64; CASTLING_CONFIGURATIONS_NUM] {
-    let mut rng = StdRng::seed_from_u64(seed);
-    let mut array = [0u64; CASTLING_CONFIGURATIONS_NUM];
-
-    let mut i = 0;
-    while i < CASTLING_CONFIGURATIONS_NUM {
-        let hash = rng.random();
-        array[i] = hash;
-        i += 1;
-    }
-    array
-}
-fn generate_enpassant_hashes(seed: u64) -> [u64; BOARD_SIDE_LENGTH] {
-    let mut rng = StdRng::seed_from_u64(seed);
-    let mut array = [0u64; BOARD_SIDE_LENGTH];
-
-    let mut i = 0;
-    while i < BOARD_SIDE_LENGTH {
-        let hash = rng.random();
-        array[i] = hash;
-        i += 1;
-    }
-    array
 }
