@@ -34,10 +34,12 @@ pub const DEFAULT_GO_DEPTH: u8 = 4;
 
 /// What the engine remembers between commands.
 pub struct Uci {
+    /// The current position, after the moves of the last `position` command.
     pub position: Position,
     /// The Zobrist keys of the game's positions before `position`, oldest
     /// first, so the search can see repetitions (D20).
     pub history: Vec<u64>,
+    /// The settings changed by `setoption`.
     pub config: EngineConfig,
     /// Source of the random moves, seeded from `config.seed`.
     pub rng: fastrand::Rng,

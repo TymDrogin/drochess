@@ -41,3 +41,15 @@ jobs:
         with:
           components: rustfmt
       - run: cargo fmt --check
+
+  docs:
+    name: Docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Broken links and other rustdoc warnings fail the job.
+      - run: cargo doc --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
