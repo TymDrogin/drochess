@@ -14,6 +14,7 @@ the code looks like. Notes on each row follow the tables.
 | M2: correct position | 2026-12-14 | 0 | 0 | 391 KB (320 KB stripped) | 2.0 MB |
 | M3: correct move generation | 2026-12-14 | 0 (perft: 32 M/s) | 0 | 404 KB (333 KB stripped) | 2.0 MB |
 | M4: UCI, `v0.2.0` | 2026-12-14 | 0 (perft: 30 M/s) | 0 (first UCI build) | 457 KB (378 KB stripped) | 2.1 MB |
+| M5: measuring | 2026-12-14 | 38.0 M (71,817,540 nodes) | −16 ± 17 vs `v0.2.0` | 487 KB (403 KB stripped) | 2.1 MB |
 
 ### Code
 
@@ -24,6 +25,7 @@ the code looks like. Notes on each row follow the tables.
 | M2: correct position | 6 | 1,603 | 467 | 88 | 40 | 35 | 22 | 3 | 6 | 7.1 s |
 | M3: correct move generation | 5 | 1,782 | 1,085 | 100 | 96 (+6 ignored) | 24 | 10 | 0 | 6 | 7.8 s |
 | M4: UCI, `v0.2.0` | 3 | 2,013 | 1,414 | 103 | 128 (+6 ignored) | 0 | 9 | 0 | 7 | 8.8 s |
+| M5: measuring | 3 | 2,136 | 1,443 | 106 | 131 (+6 ignored) | 0 | 10 | 0 | 7 | 6.2 s |
 
 ### Notes
 
@@ -61,12 +63,30 @@ the code looks like. Notes on each row follow the tables.
   draws by material, the 50-move rule or repetition. Speed is perft for depths
   1 to 6 again (4.2 s), the same as M3 within run-to-run noise. Peak memory
   is a UCI session with `go`, `perft 5` and a `play` move.
+- **M5:** the first row measured by `scripts/measure.py`. New: `bench`
+  (Stockfish's 49 standard positions, counted with perft at depth 4 until
+  the search exists), `scripts/match.py` (fastchess matches between any two
+  builds) and a 500-opening book. Speed is `bench` for the first time, so it
+  can't be compared with the perft numbers above. This session's machine is
+  also faster: `v0.2.0` and this build both run start-position `perft 6` at
+  40 M nodes/s here, against 30 M/s in the M4 session, and the release
+  build took 6.2 s instead of 8.8 s. Strength −16 ± 17 is 0 within its
+  margin, as expected: both builds play random moves. The one new panic
+  site is `bench` refusing a broken built-in position, an internal bug by
+  definition. The 30 KB of extra binary is `bench`'s positions and the
+  command-line argument handling.
 
 ## How each column is measured
 
+`python3 scripts/measure.py "<row label>" --elo` measures every column below
+and prints both rows; `--write` adds them to the tables. Run it once the
+milestone's last pull request is merged, so the PR count includes it.
+
 - **Speed:** `bench` (roadmap M5) searches a fixed set of positions to a fixed
   depth and reports nodes per second. The total node count is noted too: it
-  only changes when search behaviour changes.
+  only changes when search behaviour changes. Best of three runs. Speeds
+  from different machines don't compare, so `measure.py` also benches the
+  previous row's build on the same machine and prints the change.
 - **Strength:** `scripts/match.py --old <previous row's tag>`: a fastchess
   match of the new build against the previous row's build, 200 games at
   10 s + 0.1 s from `books/noob_3moves_500.epd` (500 balanced three-move
@@ -122,7 +142,7 @@ the code looks like. Notes on each row follow the tables.
   search or transposition table yet, so the engine itself adds nothing
   measurable. Expect this to grow at M6, when a search runs, and later with
   a transposition table, whose size is set as an option.
-- **Speed:** still 0, because there is no `bench` until M5. Until then the
+- **Speed:** 0 before M5, which added `bench`. Until then the
   Engine table shows perft speed: leaf positions counted per second for the
   start position at depths 1 to 6 (124 M nodes in 3.9 s), one thread,
   release build. Perft counts the last ply without playing it ("bulk
