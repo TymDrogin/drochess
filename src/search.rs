@@ -1,16 +1,25 @@
 //! Search: looking ahead to find the best move (D18).
 //!
-//! This is plain negamax to a fixed depth: every legal move is tried, every
-//! reply to it, and so on, and the leaves are scored by [`evaluate`]. There
-//! is no pruning yet, so it visits every position up to the depth; alpha-beta
-//! (M6.2) will skip most of them and still find the same score.
+//! Negamax to a fixed depth with alpha-beta pruning: every legal move is
+//! tried, every reply to it, and so on, the leaves are scored by
+//! [`evaluate`], and branches that can't change the result are skipped.
 //!
 //! "Negamax" is minimax written once instead of twice. Scores are always
 //! from the side to move's view, so a position that is +300 for the side to
 //! move is −300 for the opponent who moved into it. Each side then just
 //! takes the move with the highest negated score of its reply, and the same
 //! function serves both colours.
+//!
+//! "Alpha-beta" carries two bounds down the tree. `alpha` is the score the
+//! side to move is already sure of from a move searched earlier; `beta` is
+//! the score above which the opponent, one level up, would never allow this
+//! position, because they already have a better alternative. As soon as one
+//! move reaches `beta` (a "cutoff"), the remaining moves are skipped: the
+//! opponent won't come here, so how much better it gets doesn't matter. The
+//! score at the root is exactly what plain negamax finds, with far fewer
+//! nodes. Turning the `AlphaBeta` option off never cuts off: plain negamax.
 
+use crate::config::EngineConfig;
 use crate::eval::{evaluate, Score};
 use crate::movegen::{in_check, legal_moves};
 use crate::position::Position;
@@ -20,6 +29,9 @@ use crate::types::Move;
 /// from the root scores `-(MATE - ply)`, so a faster mate scores higher and
 /// the engine prefers it (and delays being mated as long as it can).
 pub const MATE: Score = 32_000;
+
+/// Above every real score, mates included: the bounds of a full window.
+const INFINITY: Score = MATE + 1;
 
 /// Scores within this many plies of [`MATE`] are mate scores. No search
 /// gets anywhere near this deep.
@@ -39,54 +51,104 @@ pub struct SearchResult {
 /// Searches `pos` to `depth` half-moves (at least 1) and returns the best
 /// move. When several moves share the best score, `rng` picks one of them,
 /// so games vary while the `Seed` option can still replay them.
-pub fn search(pos: &Position, depth: u8, rng: &mut fastrand::Rng) -> SearchResult {
-    let depth = depth.max(1);
-    let mut nodes = 0;
-    let mut best_score = -Score::MAX;
-    let mut best_moves = Vec::new();
-
-    for m in legal_moves(pos) {
-        let score = -negamax(&pos.make_move(m), depth - 1, 1, &mut nodes);
-        if score > best_score {
-            best_score = score;
-            best_moves.clear();
-        }
-        if score == best_score {
-            best_moves.push(m);
-        }
-    }
-
-    if best_moves.is_empty() {
-        return SearchResult {
-            best_move: None,
-            score: no_moves_score(pos, 0),
-            nodes,
-        };
-    }
+pub fn search(
+    pos: &Position,
+    depth: u8,
+    config: &EngineConfig,
+    rng: &mut fastrand::Rng,
+) -> SearchResult {
+    let mut searcher = Searcher::new(config);
+    let (score, best_moves) = searcher.best_moves(pos, depth.max(1));
     SearchResult {
-        best_move: Some(best_moves[rng.usize(..best_moves.len())]),
-        score: best_score,
-        nodes,
+        best_move: (!best_moves.is_empty()).then(|| best_moves[rng.usize(..best_moves.len())]),
+        score,
+        nodes: searcher.nodes,
     }
 }
 
-/// The score of `pos` for the side to move, searched `depth` more
-/// half-moves. `ply` is how far `pos` is from the root, used for mate
-/// scores.
-fn negamax(pos: &Position, depth: u8, ply: Score, nodes: &mut u64) -> Score {
-    *nodes += 1;
-    if depth == 0 {
-        return evaluate(pos);
+/// The state of one search: the settings it reads and the nodes counted.
+struct Searcher {
+    alpha_beta: bool,
+    nodes: u64,
+}
+
+impl Searcher {
+    fn new(config: &EngineConfig) -> Self {
+        Self {
+            alpha_beta: config.alpha_beta,
+            nodes: 0,
+        }
     }
-    let moves = legal_moves(pos);
-    if moves.is_empty() {
-        return no_moves_score(pos, ply);
+
+    /// The root of the search: the best score and every move that reaches it,
+    /// in move-generation order. With no legal move, the mate or stalemate
+    /// score and no moves.
+    ///
+    /// To find *all* the equally best moves, each move is searched with a window
+    /// starting one below the best score so far, instead of at it. A move that
+    /// only ties would otherwise cut off and come back as "no better", which
+    /// can't be told apart from "worse". This costs a few nodes and keeps the
+    /// random choice among ties exactly as it was without pruning.
+    fn best_moves(&mut self, pos: &Position, depth: u8) -> (Score, Vec<Move>) {
+        let mut best_score = -INFINITY;
+        let mut best_moves = Vec::new();
+        for m in legal_moves(pos) {
+            let alpha = if self.alpha_beta {
+                best_score - 1
+            } else {
+                -INFINITY
+            };
+            let score = -self.negamax(&pos.make_move(m), depth - 1, 1, -INFINITY, -alpha);
+            if score > best_score {
+                best_score = score;
+                best_moves.clear();
+            }
+            if score == best_score {
+                best_moves.push(m);
+            }
+        }
+        if best_moves.is_empty() {
+            return (no_moves_score(pos, 0), best_moves);
+        }
+        (best_score, best_moves)
     }
-    moves
-        .into_iter()
-        .map(|m| -negamax(&pos.make_move(m), depth - 1, ply + 1, nodes))
-        .max()
-        .expect("at least one legal move")
+
+    /// The score of `pos` for the side to move, searched `depth` more
+    /// half-moves. `ply` is how far `pos` is from the root, used for mate
+    /// scores.
+    ///
+    /// The result is exact when it lies strictly between `alpha` and `beta`.
+    /// At or below `alpha` it only says "no better than this", and at or above
+    /// `beta` only "at least this", since the search stopped early. Those are
+    /// the cases the caller discards anyway.
+    fn negamax(
+        &mut self,
+        pos: &Position,
+        depth: u8,
+        ply: Score,
+        mut alpha: Score,
+        beta: Score,
+    ) -> Score {
+        self.nodes += 1;
+        if depth == 0 {
+            return evaluate(pos);
+        }
+        let moves = legal_moves(pos);
+        if moves.is_empty() {
+            return no_moves_score(pos, ply);
+        }
+        let mut best = -INFINITY;
+        for m in moves {
+            // The child's window is ours flipped: its alpha is our -beta.
+            let score = -self.negamax(&pos.make_move(m), depth - 1, ply + 1, -beta, -alpha);
+            best = best.max(score);
+            alpha = alpha.max(score);
+            if self.alpha_beta && alpha >= beta {
+                break; // Cutoff: the opponent won't allow this position.
+            }
+        }
+        best
+    }
 }
 
 /// The score when the side to move has no legal move: checkmated if in
@@ -119,8 +181,16 @@ mod tests {
         search(
             &Position::from_fen(fen).unwrap(),
             depth,
+            &EngineConfig::default(),
             &mut fastrand::Rng::with_seed(1),
         )
+    }
+
+    fn without_alpha_beta() -> EngineConfig {
+        EngineConfig {
+            alpha_beta: false,
+            ..EngineConfig::default()
+        }
     }
 
     fn best_uci(fen: &str, depth: u8) -> String {
@@ -166,11 +236,40 @@ mod tests {
     }
 
     #[test]
-    fn nodes_match_perft() {
+    fn without_alpha_beta_nodes_match_perft() {
         // With no pruning, the search visits every position up to its
         // depth: the perft counts at depths 1, 2 and 3 added together.
-        let result = search_fen(crate::position::DEFAULT_FEN, 3);
-        assert_eq!(result.nodes, 20 + 400 + 8_902);
+        let pos = Position::from_fen(crate::position::DEFAULT_FEN).unwrap();
+        let mut searcher = Searcher::new(&without_alpha_beta());
+        searcher.best_moves(&pos, 3);
+        assert_eq!(searcher.nodes, 20 + 400 + 8_902);
+    }
+
+    #[test]
+    fn alpha_beta_finds_the_same_moves_with_fewer_nodes() {
+        // Pruning must not change the result: the same score and the same
+        // set of equally best moves, on positions of every kind.
+        let positions = [
+            crate::position::DEFAULT_FEN,
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+            "4rrk1/pp1n3p/3q2pQ/2p1pb2/2PP4/2P3N1/P2B2PP/4RRK1 b - - 7 19",
+            "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+            "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1",
+            "4k3/8/4p3/3p4/8/8/8/3QK3 w - - 0 1",
+        ];
+        for fen in positions {
+            let pos = Position::from_fen(fen).unwrap();
+            for depth in 1..=3 {
+                let mut plain = Searcher::new(&without_alpha_beta());
+                let mut pruned = Searcher::new(&EngineConfig::default());
+                assert_eq!(
+                    plain.best_moves(&pos, depth),
+                    pruned.best_moves(&pos, depth),
+                    "{fen} at depth {depth}"
+                );
+                assert!(pruned.nodes <= plain.nodes, "{fen} at depth {depth}");
+            }
+        }
     }
 
     #[test]

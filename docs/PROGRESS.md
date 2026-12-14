@@ -7,14 +7,14 @@ the code looks like. Notes on each row follow the tables.
 
 ### Engine
 
-| Version / change | Date | Speed (nodes/s, `bench`) | Strength (Elo vs previous) | Release binary | Peak memory |
-|---|---|---|---|---|---|
-| `v0.1.0` hand-written engine | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB |
-| M1: restructure | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB |
-| M2: correct position | 2026-12-14 | 0 | 0 | 391 KB (320 KB stripped) | 2.0 MB |
-| M3: correct move generation | 2026-12-14 | 0 (perft: 32 M/s) | 0 | 404 KB (333 KB stripped) | 2.0 MB |
-| M4: UCI, `v0.2.0` | 2026-12-14 | 0 (perft: 30 M/s) | 0 (first UCI build) | 457 KB (378 KB stripped) | 2.1 MB |
-| M5: measuring | 2026-12-14 | 38.0 M (71,817,540 nodes) | −16 ± 17 vs `v0.2.0` | 487 KB (403 KB stripped) | 2.1 MB |
+| Version / change | Date | Speed (nodes/s, `bench`) | Move generation (nodes/s, `perft 6`) | Strength (Elo vs previous) | Release binary | Peak memory |
+|---|---|---|---|---|---|---|
+| `v0.1.0` hand-written engine | 2026-12-14 | 0 | – | 0 | 432 KB (352 KB stripped) | 2.0 MB |
+| M1: restructure | 2026-12-14 | 0 | – | 0 | 432 KB (352 KB stripped) | 2.0 MB |
+| M2: correct position | 2026-12-14 | 0 | – | 0 | 391 KB (320 KB stripped) | 2.0 MB |
+| M3: correct move generation | 2026-12-14 | 0 | 32 M | 0 | 404 KB (333 KB stripped) | 2.0 MB |
+| M4: UCI, `v0.2.0` | 2026-12-14 | 0 | 30 M | 0 (first UCI build) | 457 KB (378 KB stripped) | 2.1 MB |
+| M5: measuring | 2026-12-14 | 38.0 M (71,817,540 nodes) | 40 M | −16 ± 17 vs `v0.2.0` | 487 KB (403 KB stripped) | 2.1 MB |
 
 ### Code
 
@@ -87,6 +87,15 @@ milestone's last pull request is merged, so the PR count includes it.
   only changes when search behaviour changes. Best of three runs. Speeds
   from different machines don't compare, so `measure.py` also benches the
   previous row's build on the same machine and prints the change.
+- **Move generation:** raw move-generation speed, apart from the search:
+  start-position `perft 6` (119,060,324 leaves) in the UCI loop, best of
+  three runs, nodes per second as `perft` prints them. Perft counts the last
+  half-move without playing it and evaluates nothing, so this is always
+  faster than `bench`; when it stays flat while `bench` drops, the search
+  costs more per node, not the move generator. `v0.1.0` to M2 couldn't
+  generate every move, hence "–". The M3 and M4 values are depths 1 to 6
+  added together (124 M nodes), nearly the same workload; M5's was measured
+  next to `v0.2.0`, which ran at the same 40 M/s on that machine.
 - **Strength:** `scripts/match.py --old <previous row's tag>`: a fastchess
   match of the new build against the previous row's build, 200 games at
   10 s + 0.1 s from `books/noob_3moves_500.epd` (500 balanced three-move
@@ -142,11 +151,9 @@ milestone's last pull request is merged, so the PR count includes it.
   search or transposition table yet, so the engine itself adds nothing
   measurable. Expect this to grow at M6, when a search runs, and later with
   a transposition table, whose size is set as an option.
-- **Speed:** 0 before M5, which added `bench`. Until then the
-  Engine table shows perft speed: leaf positions counted per second for the
-  start position at depths 1 to 6 (124 M nodes in 3.9 s), one thread,
-  release build. Perft counts the last ply without playing it ("bulk
-  counting"), so search will visit fewer nodes per second. What we expect
+- **Speed:** 0 before M5, which added `bench`; the move-generation column
+  shows perft speed from M3 on. Perft counts the last ply without playing
+  it ("bulk counting"), so search visits fewer nodes per second. What we expect
   to matter once `bench` runs, in rough order:
   - the legality check (D11): every pseudo-legal move is played on a copy
     just to see whether the king is left in check; fully legal generation
