@@ -44,6 +44,9 @@ the code looks like. Notes on each row follow the tables.
   counts at every depth (up to 193,690,690 nodes for Kiwipete at depth 5).
   Removing PEXT took `unsafe` to 0. Panic sites fell from 22 to 10 as the
   `todo!()` stubs went. Test code more than doubled again, to 1,085 lines.
+  The 24 clippy warnings were measured before the tidy-up (PR #27), which
+  brought clippy to 0 and made CI fail on any new warning
+  (`-D warnings`).
 
 ## How each column is measured
 
