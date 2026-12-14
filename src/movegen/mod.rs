@@ -1,3 +1,20 @@
+//! Move generation: every move the side to move can play.
+//!
+//! Generation happens in two steps (D11, D15):
+//!
+//! 1. [`pseudo_legal_moves`] lists every move that follows the pieces'
+//!    movement rules, even one that leaves our own king in check. Most of the
+//!    work is bitboard operations: a piece's attack set, minus our own pieces,
+//!    is its list of target squares.
+//! 2. [`legal_moves`] plays each of them on a copy of the position and keeps
+//!    the ones after which our king is not attacked ([`is_square_attacked`]).
+//!
+//! This "generate, then filter" approach is simple and hard to get wrong. Top
+//! engines such as Stockfish generate legal moves directly using pins, which
+//! is faster but has many more special cases. [`perft`] checks the result
+//! against known move counts.
+//! See <https://www.chessprogramming.org/Move_Generation>.
+
 pub mod constants;
 mod perft;
 

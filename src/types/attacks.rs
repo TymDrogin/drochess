@@ -1,19 +1,45 @@
 //! Attack tables for knights, kings and pawns, and the blocker masks for
 //! sliders, all computed at compile time.
+//!
+//! Knights, kings and pawns always attack the same squares from a given
+//! square, whatever else is on the board. So each table holds one bitboard
+//! per square, and finding the attacks is a single array lookup. The tables
+//! are `const`, built by `const fn` generators while compiling: they cost no
+//! start-up time and live in the binary's read-only data.
+//! See <https://www.chessprogramming.org/Knight_Pattern> and
+//! <https://www.chessprogramming.org/King_Pattern>.
 
 use crate::types::geometry::*;
 use crate::types::*;
 
+/// Squares a king attacks from each square, indexed by square.
 pub const KING_ATTACKS: [Bitboard; BOARD_NUM_OF_SQUARES] = to_bitboards(generate_king_attacks());
+/// Squares a knight attacks from each square, indexed by square.
 pub const KNIGHT_ATTACKS: [Bitboard; BOARD_NUM_OF_SQUARES] =
     to_bitboards(generate_knight_attacks());
 
+/// Squares a pawn attacks (diagonally forward), indexed by side and square:
+/// `PAWN_ATTACKS[side][square]`.
+///
+/// Read backwards, the same table answers "which pawns attack this square?":
+/// a black pawn attacks `s` exactly when it stands on a square of
+/// `PAWN_ATTACKS[White][s]`. The legality check relies on this.
 pub const PAWN_ATTACKS: [[Bitboard; BOARD_NUM_OF_SQUARES]; SIDE_NUM] = [
     to_bitboards(generate_pawn_attacks().0),
     to_bitboards(generate_pawn_attacks().1),
 ];
 
+/// For each square, the squares on a rook's four rays from it, *without* the
+/// board edge at the end of each ray.
+///
+/// Only pieces on these squares can block a rook. A piece on the last square
+/// of a ray can be attacked but never stops the ray, since there is nothing
+/// behind it; leaving the edge out is what magic bitboards need, and it makes
+/// the masks smaller (at most 12 squares instead of 14).
+/// See <https://www.chessprogramming.org/Magic_Bitboards>.
 pub const ROOK_MASKS: [Bitboard; BOARD_NUM_OF_SQUARES] = to_bitboards(generate_rook_masks());
+/// For each square, the squares on a bishop's four diagonals from it,
+/// without the board edge; see [`ROOK_MASKS`].
 pub const BISHOP_MASKS: [Bitboard; BOARD_NUM_OF_SQUARES] = to_bitboards(generate_bishop_masks());
 
 // The generators below work on raw `u64`, because operator traits can't run in
