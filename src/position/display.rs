@@ -1,5 +1,6 @@
-//! Printing a position as a board with Unicode pieces.
+//! Printing a position as an ASCII board.
 
+use super::fen::piece_char;
 use crate::position::Position;
 use crate::types::geometry::BOARD_SIDE_LENGTH;
 use crate::types::*;
@@ -7,53 +8,31 @@ use std::fmt::{self, Display};
 
 const PRINT_METADATA: bool = true;
 
-pub const WHITE_PAWN: char = '♟';
-pub const WHITE_KNIGHT: char = '♞';
-pub const WHITE_BISHOP: char = '♝';
-pub const WHITE_ROOK: char = '♜';
-pub const WHITE_QUEEN: char = '♛';
-pub const WHITE_KING: char = '♚';
-
-pub const BLACK_PAWN: char = '♙';
-pub const BLACK_KNIGHT: char = '♘';
-pub const BLACK_BISHOP: char = '♗';
-pub const BLACK_ROOK: char = '♖';
-pub const BLACK_QUEEN: char = '♕';
-pub const BLACK_KING: char = '♔';
-
-pub const EMPTY: char = '.';
+/// The line between ranks. Plain ASCII, like Stockfish's `d`, so the
+/// columns line up in any monospace font: Unicode chess glyphs are often
+/// drawn wider than one column, which made the old board drift.
+const RANK_SEPARATOR: &str = " +---+---+---+---+---+---+---+---+";
+const FILE_LABELS: &str = "   a   b   c   d   e   f   g   h";
 
 impl Display for Position {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        // Print board
-        writeln!(f, "a b c d e f g h")?;
+        // Always from White's side, like Stockfish's `d` command. Pieces use
+        // their FEN letters: upper case for White, lower case for Black.
+        writeln!(f, "{RANK_SEPARATOR}")?;
         for rank in (0..BOARD_SIDE_LENGTH).rev() {
+            write!(f, " |")?;
             for file in 0..BOARD_SIDE_LENGTH {
-                // Always from White's side, like Stockfish's `d` command
                 let square = Square::new_from_file_rank(file as u8, rank as u8);
-
-                let piece_char = match self.board.get_piece_at_square(square) {
-                    None => EMPTY,
-                    Some((piece_type, side)) => match (piece_type, side) {
-                        (PieceType::Pawn, Side::White) => WHITE_PAWN,
-                        (PieceType::Knight, Side::White) => WHITE_KNIGHT,
-                        (PieceType::Bishop, Side::White) => WHITE_BISHOP,
-                        (PieceType::Rook, Side::White) => WHITE_ROOK,
-                        (PieceType::Queen, Side::White) => WHITE_QUEEN,
-                        (PieceType::King, Side::White) => WHITE_KING,
-
-                        (PieceType::Pawn, Side::Black) => BLACK_PAWN,
-                        (PieceType::Knight, Side::Black) => BLACK_KNIGHT,
-                        (PieceType::Bishop, Side::Black) => BLACK_BISHOP,
-                        (PieceType::Rook, Side::Black) => BLACK_ROOK,
-                        (PieceType::Queen, Side::Black) => BLACK_QUEEN,
-                        (PieceType::King, Side::Black) => BLACK_KING,
-                    },
+                let piece = match self.board.get_piece_at_square(square) {
+                    Some((piece_type, side)) => piece_char(piece_type, side),
+                    None => ' ',
                 };
-                write!(f, "{} ", piece_char)?;
+                write!(f, " {piece} |")?;
             }
-            writeln!(f, "{}", rank + 1)?;
+            writeln!(f, " {}", rank + 1)?;
+            writeln!(f, "{RANK_SEPARATOR}")?;
         }
+        writeln!(f, "{FILE_LABELS}")?;
         if PRINT_METADATA {
             writeln!(f)?;
             for (name, side) in [("White", Side::White), ("Black", Side::Black)] {
