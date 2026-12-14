@@ -28,9 +28,9 @@ fn every_field_changes_the_hash() {
         // One piece moved
         "r3k2r/8/8/8/8/8/8/1R2K2R w KQkq - 0 1",
         // En passant: none, and two different files
-        "4k3/8/8/8/3PP3/8/8/4K3 b - - 0 1",
-        "4k3/8/8/8/3PP3/8/8/4K3 b - d3 0 1",
-        "4k3/8/8/8/3PP3/8/8/4K3 b - e3 0 1",
+        "4k3/8/8/8/2pPPp2/8/8/4K3 b - - 0 1",
+        "4k3/8/8/8/2pPPp2/8/8/4K3 b - d3 0 1",
+        "4k3/8/8/8/2pPPp2/8/8/4K3 b - e3 0 1",
     ];
     for (i, a) in fens.iter().enumerate() {
         for b in &fens[i + 1..] {

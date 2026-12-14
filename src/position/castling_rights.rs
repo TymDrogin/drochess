@@ -1,6 +1,6 @@
 //! Castling rights: one flag bit per right (WK, WQ, BK, BQ).
 
-use crate::types::Side;
+use crate::types::{Side, Square};
 
 const WHITE_KINGSIDE: u8 = 0b0001;
 const WHITE_QUEENSIDE: u8 = 0b0010;
@@ -76,7 +76,28 @@ impl CastlingRights {
     pub fn as_u8(&self) -> u8 {
         self.0
     }
+
+    /// Drops the rights a move from `from` to `to` loses: moving the king
+    /// loses both of its side's rights, and moving a rook from its corner, or
+    /// capturing a rook there, loses that corner's right. One table lookup
+    /// per square covers every case (the Stockfish and CPW trick).
+    #[inline(always)]
+    pub fn update_for_move(&mut self, from: Square, to: Square) {
+        self.0 &= KEPT_RIGHTS[from.get_index()] & KEPT_RIGHTS[to.get_index()];
+    }
 }
+
+/// For each square, the rights that survive a move from or to it.
+const KEPT_RIGHTS: [u8; 64] = {
+    let mut table = [WHITE_KINGSIDE | WHITE_QUEENSIDE | BLACK_KINGSIDE | BLACK_QUEENSIDE; 64];
+    table[0] &= !WHITE_QUEENSIDE; // a1
+    table[4] &= !(WHITE_KINGSIDE | WHITE_QUEENSIDE); // e1
+    table[7] &= !WHITE_KINGSIDE; // h1
+    table[56] &= !BLACK_QUEENSIDE; // a8
+    table[60] &= !(BLACK_KINGSIDE | BLACK_QUEENSIDE); // e8
+    table[63] &= !BLACK_KINGSIDE; // h8
+    table
+};
 
 #[cfg(test)]
 mod tests {

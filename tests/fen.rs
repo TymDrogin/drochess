@@ -61,7 +61,8 @@ fn castling_bad_fields_are_rejected() {
     }
 }
 
-const TWO_PAWNS: &str = "4k3/8/8/8/3PP3/8/8/4K3";
+// Black pawns on c4 and f4 can capture onto d3 and e3 en passant.
+const TWO_PAWNS: &str = "4k3/8/8/8/2pPPp2/8/8/4K3";
 
 #[test]
 fn en_passant_files_hash_differently() {
@@ -113,6 +114,18 @@ fn en_passant_square_is_stored() {
 }
 
 #[test]
+fn en_passant_square_without_a_capturer_is_dropped() {
+    // After 1.e4 no Black pawn can take on e3, so the square is dropped and
+    // the position equals (and hashes like) the one written with `-`.
+    let with =
+        Position::from_fen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1").unwrap();
+    let without =
+        Position::from_fen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1").unwrap();
+    assert_eq!(with.en_passant, None);
+    assert_eq!(with, without);
+}
+
+#[test]
 fn full_move_counter_above_255() {
     let p = Position::from_fen(&format!("{EMPTY_KINGS} w - - 0 300")).unwrap();
     assert_eq!(u32::from(p.full_move_count), 300);
@@ -130,7 +143,7 @@ fn to_fen_round_trips() {
         "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
         "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/3P1N2/P1P1NPPP/R2Q1RK1 w - - 0 10",
         // En passant, both sides to move
-        "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+        "rnbqkbnr/ppp1pppp/8/8/3pP3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 3",
         "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",
         // Partial and no castling rights, large counters
         "r3k2r/8/8/8/8/8/8/R3K2R w Kq - 12 40",
