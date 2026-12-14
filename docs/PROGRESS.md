@@ -23,6 +23,32 @@ One row per milestone or search feature (decision D23), so progress is visible o
   once it exists. Don't measure through a Python wrapper: that reports Python's
   own memory, about 12 MB.
 
+## Why the binary and memory numbers are what they are
+
+- **Baseline:** an empty Rust program built with the same release profile is
+  368 KB (299 KB stripped) and peaks at 2.0 MB. Almost all of that is Rust's
+  standard library (formatting, panics, I/O), which is linked into every
+  binary, plus the dynamically loaded C library.
+- **Binary size:** our own code is the difference from that baseline, about
+  23 KB at M2. The drop from 432 KB at M1 comes from removing `rand` and
+  `once_cell`: the Zobrist keys are now computed at compile time and stored
+  as about 6 KB of constant data.
+- **Peak memory:** 2.0 MB is the process baseline (the loaded program, the C
+  library and the stack). A `Position` is under 150 bytes, and there is no
+  search or transposition table yet, so the engine itself adds nothing
+  measurable. Expect this to grow at M6, when a search runs, and later with
+  a transposition table, whose size is set as an option.
+- **Speed:** still 0, because there is no `bench` until M5. What we expect
+  to matter once it runs, in rough order:
+  - copy-make (D12): a `Position` is about 130 bytes, so copying it per move
+    is cheap, but make/unmake in place could replace it if profiling says so
+  - slider attacks by ray-walking (D14), which magic bitboards or PEXT would
+    replace
+  - a `Vec` allocated for every move list (D15), which a fixed-size list
+    would replace
+  - recomputing the Zobrist hash from scratch, which M3 replaces with an
+    incremental update
+
 ## Machine
 
 Numbers are only comparable when measured on the same machine. The rows above:
