@@ -5,6 +5,7 @@ edition = "2021"
 
 
 [dependencies]
+fastrand = "2.5"
 thiserror = "2.0.12"
 
 [profile.release]
