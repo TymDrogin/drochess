@@ -1,23 +1,8 @@
-mod gamestate;
-use crate::gamestate::Gamestate;
-mod movegen;
-mod utils;
-
-mod engine;
-
-use board::Side;
-use board::Square;
-
-use drochess::movegen::masks::BISHOP_MASKS;
-use drochess::movegen::masks::ROOK_MASKS;
-use movegen::constants::*;
-use movegen::sliders::calculate_rook_attacks;
-use movegen::*; // Assuming movegen is in your current crate or correctly referenced
-
-use gamestate::board::{Bitboard, PieceType};
-use gamestate::*;
-use utils::display::*;
-use utils::fen::*;
+use drochess::gamestate::board::Square;
+use drochess::gamestate::Gamestate;
+use drochess::movegen::sliders::calculate_rook_attacks;
+use drochess::movegen::MoveGen;
+use drochess::utils::fen::Fen;
 
 fn print_bitboard(bitboard: u64) {
     for rank in (0..8).rev() {
