@@ -12,6 +12,9 @@ The plan for finishing the engine is in [docs/ROADMAP.md](docs/ROADMAP.md), and 
 design decisions behind it are in [docs/DECISIONS.md](docs/DECISIONS.md).
 Release `v0.1.0` is the engine as I first wrote it by hand.
 
+The API documentation is online at <https://tymdrogin.github.io/drochess/>,
+rebuilt at every release.
+
 ## Status
 
 Release `v0.3.0` ("searches") speaks UCI, so it runs in any chess GUI
