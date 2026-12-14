@@ -35,6 +35,25 @@ impl Move {
         )
     }
 
+    /// The move in UCI notation: from and to squares, plus the promotion
+    /// piece in lower case, such as `e2e4` or `e7e8q`. Castling is the king's
+    /// move (`e1g1`).
+    pub fn to_uci(&self) -> String {
+        let promotion = match self.get_flags().get_promotion_piece() {
+            Some(PieceType::Knight) => "n",
+            Some(PieceType::Bishop) => "b",
+            Some(PieceType::Rook) => "r",
+            Some(PieceType::Queen) => "q",
+            _ => "",
+        };
+        format!(
+            "{}{}{}",
+            self.get_from_square().to_algebraic_notation(),
+            self.get_to_square().to_algebraic_notation(),
+            promotion
+        )
+    }
+
     #[inline(always)]
     pub fn get_from_square(&self) -> Square {
         Square::new((self.0 & INDEX_MASK) as u8)
@@ -238,5 +257,16 @@ mod tests {
             let flag = MoveFlags::from_u8(value).unwrap();
             assert_eq!(flag as u8, value);
         }
+    }
+
+    #[test]
+    fn uci_notation() {
+        let sq = |name| Square::new_from_algebraic_notation(name).unwrap();
+        let e2e4 = Move::encode(sq("e2"), sq("e4"), MoveFlags::DoublePawnPush);
+        assert_eq!(e2e4.to_uci(), "e2e4");
+        let promotion = Move::encode(sq("e7"), sq("d8"), MoveFlags::KnightPromoCapture);
+        assert_eq!(promotion.to_uci(), "e7d8n");
+        let castle = Move::encode(sq("e8"), sq("c8"), MoveFlags::QueenCastle);
+        assert_eq!(castle.to_uci(), "e8c8");
     }
 }

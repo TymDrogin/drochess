@@ -1,6 +1,9 @@
 pub mod constants;
 pub mod masks;
+mod perft;
 pub mod sliders;
+
+pub use perft::{perft, perft_divide};
 
 use crate::position::Position;
 use crate::types::*;
@@ -40,6 +43,23 @@ pub fn pseudo_legal_moves(pos: &Position) -> Vec<Move> {
     queen_moves(pos, &masks, &mut moves);
     king_moves(pos, &masks, &mut moves);
     castling_moves(pos, &masks, &mut moves);
+    moves
+}
+
+/// Every legal move for the side to move (D11): the pseudo-legal moves that
+/// don't leave our own king attacked. Each one is played on a copy of the
+/// position to check. Castling is already fully checked when generated.
+pub fn legal_moves(pos: &Position) -> Vec<Move> {
+    let us = pos.side_to_move;
+    let mut moves = pseudo_legal_moves(pos);
+    moves.retain(|&m| {
+        let after = pos.make_move(m);
+        // A board without a king has nothing to leave in check.
+        match after.board.get_bitboard_of(PieceType::King, us).lsb() {
+            Some(king) => !is_square_attacked(&after, king, us.opposite()),
+            None => true,
+        }
+    });
     moves
 }
 
