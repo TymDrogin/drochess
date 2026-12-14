@@ -31,59 +31,94 @@ pub fn pseudo_legal_moves(pos: &Position) -> Vec<Move> {
     // 218 is the most moves any legal chess position has, so the list never
     // grows after this allocation.
     let mut moves = Vec::with_capacity(218);
-    let us = pos.side_to_move;
-    let occupancy = pos.board.occupancy[0] | pos.board.occupancy[1];
-    let enemies = pos.board.occupancy[us.opposite() as usize];
-    // Squares a non-pawn piece may move to: empty or holding an enemy piece.
-    let targets = !pos.board.occupancy[us as usize];
+    let masks = Masks::new(pos);
 
-    generate_pawn_moves(pos, occupancy, enemies, &mut moves);
-
-    for from in pos.board.get_bitboard_of(PieceType::Knight, us) {
-        push_piece_moves(
-            from,
-            KNIGHT_ATTACKS[from.get_index()] & targets,
-            enemies,
-            &mut moves,
-        );
-    }
-    for from in pos.board.get_bitboard_of(PieceType::Bishop, us) {
-        push_piece_moves(
-            from,
-            bishop_attacks(from, occupancy) & targets,
-            enemies,
-            &mut moves,
-        );
-    }
-    for from in pos.board.get_bitboard_of(PieceType::Rook, us) {
-        push_piece_moves(
-            from,
-            rook_attacks(from, occupancy) & targets,
-            enemies,
-            &mut moves,
-        );
-    }
-    for from in pos.board.get_bitboard_of(PieceType::Queen, us) {
-        push_piece_moves(
-            from,
-            queen_attacks(from, occupancy) & targets,
-            enemies,
-            &mut moves,
-        );
-    }
-    // Looping over the king bitboard, instead of taking its one square, means
-    // a board without a king gives no king moves rather than a panic.
-    for from in pos.board.get_bitboard_of(PieceType::King, us) {
-        push_piece_moves(
-            from,
-            KING_ATTACKS[from.get_index()] & targets,
-            enemies,
-            &mut moves,
-        );
-    }
-
-    generate_castling_moves(pos, occupancy, &mut moves);
+    pawn_moves(pos, &masks, &mut moves);
+    knight_moves(pos, &masks, &mut moves);
+    bishop_moves(pos, &masks, &mut moves);
+    rook_moves(pos, &masks, &mut moves);
+    queen_moves(pos, &masks, &mut moves);
+    king_moves(pos, &masks, &mut moves);
+    castling_moves(pos, &masks, &mut moves);
     moves
+}
+
+/// Occupancy masks every piece's generator needs, worked out once per call.
+struct Masks {
+    /// Every occupied square.
+    occupancy: Bitboard,
+    /// Squares holding an enemy piece.
+    enemies: Bitboard,
+    /// Squares a piece may move to: empty or holding an enemy piece.
+    targets: Bitboard,
+}
+
+impl Masks {
+    fn new(pos: &Position) -> Self {
+        let us = pos.side_to_move as usize;
+        let them = pos.side_to_move.opposite() as usize;
+        Self {
+            occupancy: pos.board.occupancy[us] | pos.board.occupancy[them],
+            enemies: pos.board.occupancy[them],
+            targets: !pos.board.occupancy[us],
+        }
+    }
+}
+
+// One generator per piece type, in the order Pawn, Knight, Bishop, Rook,
+// Queen, King. Each is inlined into `pseudo_legal_moves`, so splitting them
+// up costs nothing at runtime.
+
+#[inline(always)]
+fn knight_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+    for from in pos
+        .board
+        .get_bitboard_of(PieceType::Knight, pos.side_to_move)
+    {
+        let attacks = KNIGHT_ATTACKS[from.get_index()];
+        push_piece_moves(from, attacks & masks.targets, masks.enemies, moves);
+    }
+}
+
+#[inline(always)]
+fn bishop_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+    for from in pos
+        .board
+        .get_bitboard_of(PieceType::Bishop, pos.side_to_move)
+    {
+        let attacks = bishop_attacks(from, masks.occupancy);
+        push_piece_moves(from, attacks & masks.targets, masks.enemies, moves);
+    }
+}
+
+#[inline(always)]
+fn rook_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+    for from in pos.board.get_bitboard_of(PieceType::Rook, pos.side_to_move) {
+        let attacks = rook_attacks(from, masks.occupancy);
+        push_piece_moves(from, attacks & masks.targets, masks.enemies, moves);
+    }
+}
+
+#[inline(always)]
+fn queen_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+    for from in pos
+        .board
+        .get_bitboard_of(PieceType::Queen, pos.side_to_move)
+    {
+        let attacks = queen_attacks(from, masks.occupancy);
+        push_piece_moves(from, attacks & masks.targets, masks.enemies, moves);
+    }
+}
+
+/// King steps, without castling. Looping over the king bitboard, instead of
+/// taking its one square, means a board without a king gives no king moves
+/// rather than a panic.
+#[inline(always)]
+fn king_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+    for from in pos.board.get_bitboard_of(PieceType::King, pos.side_to_move) {
+        let attacks = KING_ATTACKS[from.get_index()];
+        push_piece_moves(from, attacks & masks.targets, masks.enemies, moves);
+    }
 }
 
 /// Adds a move from `from` to each square in `destinations`, flagged as a
@@ -107,15 +142,11 @@ fn push_piece_moves(
 /// Pawn moves, found for all pawns at once by shifting the pawn bitboard, as
 /// Stockfish and Ethereal do. Each target square then gives back its origin
 /// by shifting the other way.
-fn generate_pawn_moves(
-    pos: &Position,
-    occupancy: Bitboard,
-    enemies: Bitboard,
-    moves: &mut Vec<Move>,
-) {
+#[inline(always)]
+fn pawn_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
     let us = pos.side_to_move;
     let pawns = pos.board.get_bitboard_of(PieceType::Pawn, us).as_u64();
-    let empty = !occupancy.as_u64();
+    let empty = !masks.occupancy.as_u64();
 
     // Directions and ranks seen from the side to move.
     let (up, up_left, up_right, double_push_rank, promotion_rank) = match us {
@@ -133,7 +164,7 @@ fn generate_pawn_moves(
 
     // Captures. Masking out the far file stops a capture from wrapping
     // around the board edge.
-    let enemies = enemies.as_u64();
+    let enemies = masks.enemies.as_u64();
     for (dir, keep) in [(up_left, NOT_H_FILE), (up_right, NOT_A_FILE)] {
         let captures = shift(pawns, dir) & keep & enemies;
         push_pawn_moves(captures & !promotion_rank, dir, MoveFlags::Capture, moves);
@@ -176,20 +207,21 @@ fn from_square(to: Square, dir: i32) -> Square {
 // Castling only checks the rights and that the squares between king and rook
 // are empty. Whether the king is in check or crosses an attacked square, and
 // whether the rook is really there, is checked in M3.3.
-fn generate_castling_moves(pos: &Position, occupancy: Bitboard, moves: &mut Vec<Move>) {
+#[inline(always)]
+fn castling_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
     let us = pos.side_to_move;
     let side = us as usize;
     let rights = pos.castling_rights;
     let king_start = Square::new(CASTLING_KING_START_INDEX[side]);
 
     if rights.can_castle_kingside(us)
-        && (CASTLING_KINGSIDE_OCCUPANCY_MASK[side] & occupancy).is_empty()
+        && (CASTLING_KINGSIDE_OCCUPANCY_MASK[side] & masks.occupancy).is_empty()
     {
         let king_end = Square::new(CASTLING_KING_KINGSIDE_END_INDEX[side]);
         moves.push(Move::encode(king_start, king_end, MoveFlags::KingCastle));
     }
     if rights.can_castle_queenside(us)
-        && (CASTLING_QUEENSIDE_OCCUPANCY_MASK[side] & occupancy).is_empty()
+        && (CASTLING_QUEENSIDE_OCCUPANCY_MASK[side] & masks.occupancy).is_empty()
     {
         let king_end = Square::new(CASTLING_KING_QUEENSIDE_END_INDEX[side]);
         moves.push(Move::encode(king_start, king_end, MoveFlags::QueenCastle));
