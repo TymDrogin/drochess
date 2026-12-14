@@ -262,7 +262,7 @@ pub const fn shift(bitboard: u64, dir: i32) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::movegen::sliders::{calculate_bishop_attacks, calculate_rook_attacks};
+    use crate::movegen::sliders::{bishop_attacks, rook_attacks};
 
     const EDGES: u64 = A_FILE | H_FILE | RANK_1 | RANK_8;
 
@@ -280,7 +280,7 @@ mod tests {
     fn rook_masks_match_empty_board_attacks() {
         for i in 0..64 {
             let square = Square::new(i);
-            let attacks = calculate_rook_attacks(square, Bitboard::EMPTY);
+            let attacks = rook_attacks(square, Bitboard::EMPTY);
             assert_eq!(
                 ROOK_MASKS[i as usize],
                 expected_rook_mask(attacks, square),
@@ -294,7 +294,7 @@ mod tests {
     fn bishop_masks_match_empty_board_attacks() {
         for i in 0..64 {
             let square = Square::new(i);
-            let attacks = calculate_bishop_attacks(square, Bitboard::EMPTY);
+            let attacks = bishop_attacks(square, Bitboard::EMPTY);
             // Every bishop ray ends on a board edge.
             let expected = attacks & Bitboard::new(!EDGES);
             assert_eq!(
