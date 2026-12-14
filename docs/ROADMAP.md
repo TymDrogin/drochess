@@ -132,15 +132,9 @@ recorded in `docs/PROGRESS.md` (D18).
 crashes or clock losses; it beats the random mover every game. Release
 **v0.3.0**.
 
-## M7: Lichess → release **v0.4.0**
+## M7: Documentation → release **v0.4.0**
 
-1. Set-up guide: create the bot account and API token (done by the author),
-   install lichess-bot, and configure it with our engine.
-2. Play a few casual games; fix whatever turns up.
-
-## M8: Documentation → release **v1.0.0**
-
-The final milestone, written once the code has settled (D28).
+Written once the code has settled and before the engine goes on Lichess (D28).
 
 1. **API docs**: `///` comments on every public type and function; `cargo doc`
    builds without warnings, and the `missing_docs` lint is switched on.
@@ -154,9 +148,15 @@ The final milestone, written once the code has settled (D28).
    - building and running
    - console commands (`d`, `perft`, `bench`, `play`)
    - UCI options
-   - Lichess setup
 4. **Published API docs**: a GitHub Actions job builds `cargo doc` and
    publishes it to GitHub Pages on every merge to `main`.
+
+## M8: Lichess → release **v1.0.0**
+
+1. Set-up guide, added to the user guide: create the bot account and API
+   token (done by the author), install lichess-bot, and configure it with our
+   engine.
+2. Play a few casual games; fix whatever turns up.
 
 ## Later (not scheduled)
 
@@ -174,5 +174,5 @@ The final milestone, written once the code has settled (D28).
   GitHub. Proposal: merge `dev` into `main` at each release, so `main`
   always holds the latest released version.
 - **Version numbers.** The releases proposed above are v0.2.0 (plays legal
-  moves), v0.3.0 (searches; the done line), v0.4.0 (on Lichess) and v1.0.0
-  (documented). Change them as you like.
+  moves), v0.3.0 (searches; the done line), v0.4.0 (documented) and v1.0.0
+  (on Lichess). Change them as you like.
