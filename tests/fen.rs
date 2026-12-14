@@ -117,3 +117,33 @@ fn full_move_counter_above_255() {
     let p = Position::from_fen(&format!("{EMPTY_KINGS} w - - 0 300")).unwrap();
     assert_eq!(u32::from(p.full_move_count), 300);
 }
+
+#[test]
+fn to_fen_round_trips() {
+    let fens = [
+        // The six standard perft positions (Chess Programming Wiki)
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+        "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+        "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+        "r2q1rk1/pP1p2pp/Q4n2/bbp1p3/Np6/1B3NBn/pPPP1PPP/R3K2R b KQ - 0 1",
+        "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+        "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/3P1N2/P1P1NPPP/R2Q1RK1 w - - 0 10",
+        // En passant, both sides to move
+        "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+        "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",
+        // Partial and no castling rights, large counters
+        "r3k2r/8/8/8/8/8/8/R3K2R w Kq - 12 40",
+        "4k3/8/8/8/8/8/8/4K3 b - - 99 300",
+    ];
+    for fen in fens {
+        let position = Position::from_fen(fen).unwrap();
+        assert_eq!(position.to_fen(), fen);
+    }
+}
+
+#[test]
+fn to_fen_writes_castling_in_standard_order() {
+    let position = Position::from_fen(&format!("{EMPTY_KINGS} w qkQK - 0 1")).unwrap();
+    assert!(position.to_fen().contains(" KQkq "));
+}

@@ -98,6 +98,87 @@ impl Position {
         game.zobrist_key = Zobrist::hash(&game);
         Ok(game)
     }
+
+    /// Writes the position as a FEN string, the reverse of [`Position::from_fen`].
+    pub fn to_fen(&self) -> String {
+        let mut fen = String::new();
+
+        for rank in (0..BOARD_SIDE_LENGTH as u8).rev() {
+            let mut empty = 0;
+            for file in 0..BOARD_SIDE_LENGTH as u8 {
+                let square = Square::new_from_file_rank(file, rank);
+                match self.board.get_piece_at_square(square) {
+                    None => empty += 1,
+                    Some((piece_type, side)) => {
+                        if empty > 0 {
+                            fen.push_str(&empty.to_string());
+                            empty = 0;
+                        }
+                        fen.push(piece_char(piece_type, side));
+                    }
+                }
+            }
+            if empty > 0 {
+                fen.push_str(&empty.to_string());
+            }
+            if rank > 0 {
+                fen.push(SPLITTER);
+            }
+        }
+
+        fen.push(SPACE);
+        fen.push(match self.side_to_move {
+            Side::White => WHITE_SIDE,
+            Side::Black => BLACK_SIDE,
+        });
+
+        fen.push(SPACE);
+        let rights = self.castling_rights;
+        let castling: String = [
+            (rights.can_castle_kingside(Side::White), WHITE_KINGSIDE),
+            (rights.can_castle_queenside(Side::White), WHITE_QUEENSIDE),
+            (rights.can_castle_kingside(Side::Black), BLACK_KINGSIDE),
+            (rights.can_castle_queenside(Side::Black), BLACK_QUEENSIDE),
+        ]
+        .iter()
+        .filter(|(has, _)| *has)
+        .map(|(_, ch)| *ch)
+        .collect();
+        if castling.is_empty() {
+            fen.push(DASH);
+        } else {
+            fen.push_str(&castling);
+        }
+
+        fen.push(SPACE);
+        match self.en_passant {
+            Some(square) => fen.push_str(&square.to_algebraic_notation()),
+            None => fen.push(DASH),
+        }
+
+        fen.push_str(&format!(
+            " {} {}",
+            self.half_move_clock, self.full_move_count
+        ));
+        fen
+    }
+}
+
+fn piece_char(piece_type: PieceType, side: Side) -> char {
+    match (piece_type, side) {
+        (PieceType::King, Side::White) => WHITE_KING,
+        (PieceType::Queen, Side::White) => WHITE_QUEEN,
+        (PieceType::Rook, Side::White) => WHITE_ROOK,
+        (PieceType::Bishop, Side::White) => WHITE_BISHOP,
+        (PieceType::Knight, Side::White) => WHITE_KNIGHT,
+        (PieceType::Pawn, Side::White) => WHITE_PAWN,
+        (PieceType::King, Side::Black) => BLACK_KING,
+        (PieceType::Queen, Side::Black) => BLACK_QUEEN,
+        (PieceType::Rook, Side::Black) => BLACK_ROOK,
+        (PieceType::Bishop, Side::Black) => BLACK_BISHOP,
+        (PieceType::Knight, Side::Black) => BLACK_KNIGHT,
+        (PieceType::Pawn, Side::Black) => BLACK_PAWN,
+    }
 }
 
 fn get_board(s: &str) -> Result<Board, FenError> {
