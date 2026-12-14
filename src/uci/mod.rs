@@ -27,6 +27,8 @@ const ENGINE_AUTHOR: &str = "Tym Drogin";
 pub struct Uci {
     pub position: Position,
     pub config: EngineConfig,
+    /// Source of the random moves, seeded from `config.seed`.
+    pub rng: fastrand::Rng,
     /// The human's side while a `play` game is running.
     pub game: Option<Side>,
 }
@@ -36,6 +38,7 @@ impl Default for Uci {
         Self {
             position: start_position(),
             config: EngineConfig::default(),
+            rng: new_rng(0),
             game: None,
         }
     }
@@ -62,12 +65,17 @@ impl Uci {
             Command::Uci => {
                 writeln!(out, "id name {ENGINE_NAME} {}", env!("CARGO_PKG_VERSION"))?;
                 writeln!(out, "id author {ENGINE_AUTHOR}")?;
+                for option in EngineConfig::uci_options() {
+                    writeln!(out, "{option}")?;
+                }
                 writeln!(out, "uciok")?;
             }
             Command::IsReady => writeln!(out, "readyok")?,
             Command::UciNewGame => {
                 self.position = start_position();
                 self.game = None;
+                // With a fixed seed, every game replays the same moves.
+                self.rng = new_rng(self.config.seed);
             }
             Command::Position { start, moves } => match set_up(&start, &moves) {
                 Ok(position) => {
@@ -77,10 +85,14 @@ impl Uci {
                 Err(message) => writeln!(out, "info string {message}")?,
             },
             Command::SetOption { name, value } => {
-                if let Err(OptionError::NoSuchOption(name)) =
-                    self.config.set_option(&name, value.as_deref())
-                {
-                    writeln!(out, "info string No such option: {name}")?;
+                match self.config.set_option(&name, value.as_deref()) {
+                    Ok(()) => self.rng = new_rng(self.config.seed),
+                    Err(OptionError::NoSuchOption(name)) => {
+                        writeln!(out, "info string No such option: {name}")?
+                    }
+                    Err(OptionError::InvalidValue { name, value }) => {
+                        writeln!(out, "info string Invalid value for {name}: {value}")?
+                    }
                 }
             }
             Command::Go => {
@@ -100,10 +112,15 @@ impl Uci {
         Ok(true)
     }
 
-    /// The engine's move in the current position, used by `go` and `play`.
-    /// A placeholder until the random mover (M4.3): the first legal move.
-    fn choose_move(&self) -> Option<Move> {
-        legal_moves(&self.position).first().copied()
+    /// The engine's move in the current position, used by `go` and `play`:
+    /// for now a legal move picked uniformly at random, or `None` when
+    /// there is none. The search replaces it in a later milestone.
+    fn choose_move(&mut self) -> Option<Move> {
+        let moves = legal_moves(&self.position);
+        if moves.is_empty() {
+            return None;
+        }
+        Some(moves[self.rng.usize(..moves.len())])
     }
 }
 
@@ -118,6 +135,16 @@ pub fn run() -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// A random number generator: from a fresh random seed when `seed` is 0,
+/// otherwise from `seed`, so the same choices come out every time.
+fn new_rng(seed: u64) -> fastrand::Rng {
+    if seed == 0 {
+        fastrand::Rng::new()
+    } else {
+        fastrand::Rng::with_seed(seed)
+    }
 }
 
 fn start_position() -> Position {
@@ -178,7 +205,14 @@ mod tests {
             format!("id name drochess {}", env!("CARGO_PKG_VERSION"))
         );
         assert!(lines[1].starts_with("id author "));
-        assert_eq!(lines[2..], ["uciok", "readyok"]);
+        assert_eq!(
+            lines[2..],
+            [
+                "option name Seed type spin default 0 min 0 max 2147483647",
+                "uciok",
+                "readyok"
+            ]
+        );
     }
 
     #[test]
@@ -258,5 +292,52 @@ mod tests {
     fn quit_stops_reading() {
         let (_, out) = run_lines(&["quit", "isready"]);
         assert_eq!(out, "");
+    }
+
+    /// Bestmoves from many `go`s in the start position.
+    fn bestmoves(lines: &[&str], gos: usize) -> Vec<String> {
+        let mut all: Vec<&str> = lines.to_vec();
+        all.extend(std::iter::repeat_n("go", gos));
+        let (_, out) = run_lines(&all);
+        out.lines()
+            .filter_map(|l| l.strip_prefix("bestmove "))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn go_picks_random_legal_moves() {
+        let moves = bestmoves(&[], 200);
+        let legal: Vec<String> = legal_moves(&start_position())
+            .iter()
+            .map(|m| m.to_uci())
+            .collect();
+        assert!(moves.iter().all(|m| legal.contains(m)));
+        let mut distinct = moves.clone();
+        distinct.sort();
+        distinct.dedup();
+        // 200 picks from 20 moves: all 20 show up unless the generator is
+        // broken (each one is missed with probability (19/20)^200 ≈ 0.00004%).
+        assert_eq!(distinct.len(), 20);
+    }
+
+    #[test]
+    fn a_fixed_seed_replays_the_same_moves() {
+        let first = bestmoves(&["setoption name Seed value 42"], 10);
+        let again = bestmoves(&["setoption name Seed value 42"], 10);
+        assert_eq!(first, again);
+        // ucinewgame restarts the sequence from the seed.
+        let after_new_game = bestmoves(&["setoption name Seed value 42", "go", "ucinewgame"], 10);
+        assert_eq!(after_new_game[1..], first[..]);
+    }
+
+    #[test]
+    fn invalid_seed_is_reported() {
+        let (_, out) = run_lines(&["setoption name Seed value x"]);
+        assert_eq!(
+            out,
+            "info string Invalid value for Seed: x
+"
+        );
     }
 }

@@ -44,6 +44,7 @@ rather than deleting it.
 | D18 | **Search features arrive one at a time**, each measured: negamax → alpha-beta → iterative deepening with time management → quiescence → MVV-LVA capture ordering. Each is a `setoption` toggle where it makes sense. | See what each feature is worth in strength and speed. |
 | D19 | **Evaluation is material plus piece-square tables.** Tapered (middlegame/endgame) tables are a later `EvalKind` option. | Material-only play is aimless. |
 | D20 | **Draws: threefold repetition (via a history of Zobrist hashes) and the 50-move rule** are scored as 0. | Needed for honest play; depends on independent Zobrist keys. |
+| D28 | **Random numbers at run time come from the `fastrand` crate** (seedable, no dependencies of its own); the `Seed` option replays them. Zobrist keys keep their own compile-time xorshift (as in Stockfish), since no crate runs at compile time. Added 2026-12-14. | Don't reinvent a generator many features will need; `rand` would add six crates. |
 
 ## Quality and measurement
 
