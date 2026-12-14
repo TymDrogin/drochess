@@ -1,8 +1,20 @@
+//! [`Square`]: one of the 64 squares.
+
 use crate::types::Bitboard;
 
+/// One of the 64 squares, stored as its index 0 to 63 (a1 = 0, h8 = 63; see
+/// [`geometry`](crate::types::geometry) for the mapping).
+///
+/// The low three bits of the index are the file and the high three bits are
+/// the rank, so `index & 7` is the file and `index >> 3` is the rank.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Square(u8);
 impl Square {
+    /// The square with this index (0 to 63).
+    ///
+    /// # Panics
+    ///
+    /// If `index` is above 63.
     pub const fn new(index: u8) -> Self {
         assert!(
             index <= 63,
@@ -10,6 +22,11 @@ impl Square {
         );
         Self(index)
     }
+    /// The square on `file` (0 = a to 7 = h) and `rank` (0 = rank 1 to 7 = rank 8).
+    ///
+    /// # Panics
+    ///
+    /// If `file` or `rank` is above 7.
     #[inline(always)]
     pub const fn new_from_file_rank(file: u8, rank: u8) -> Square {
         if rank > 7 || file > 7 {
@@ -29,24 +46,29 @@ impl Square {
         }
         Some(Self::new_from_file_rank(file - b'a', rank - b'1'))
     }
+    /// The index 0 to 63, for looking up per-square tables.
     #[inline(always)]
     pub const fn get_index(&self) -> usize {
         self.0 as usize
     }
+    /// The file, 0 (a) to 7 (h).
     #[inline(always)]
     pub const fn get_file(&self) -> u8 {
         self.0 & 7
     }
+    /// The rank, 0 (rank 1) to 7 (rank 8).
     #[inline(always)]
     pub const fn get_rank(&self) -> u8 {
         self.0 >> 3
     }
+    /// The file and rank together, as `(file, rank)`.
     pub const fn get_file_rank(&self) -> (u8, u8) {
         let rank: u8 = self.0 >> 3;
         let file: u8 = self.0 & 7;
 
         (file, rank)
     }
+    /// The square's name, such as `e4`.
     pub fn to_algebraic_notation(&self) -> String {
         let (file, rank) = self.get_file_rank();
 
@@ -76,11 +98,13 @@ impl Square {
 
         format!("{}{}", file_char, rank_char)
     }
+    /// A bitboard holding only this square.
     #[inline(always)]
     pub const fn get_mask(&self) -> Bitboard {
         Bitboard::new(1u64 << self.0)
     }
 
+    /// All squares of a bitboard, from a1 towards h8.
     #[inline(always)]
     pub fn from_bitboard(bitboard: Bitboard) -> Vec<Square> {
         bitboard.collect()

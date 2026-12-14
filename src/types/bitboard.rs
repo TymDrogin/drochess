@@ -13,8 +13,10 @@ use crate::types::Square;
 pub struct Bitboard(u64);
 
 impl Bitboard {
+    /// The empty set: no squares.
     pub const EMPTY: Bitboard = Bitboard(0);
 
+    /// Wraps raw bits (bit `i` = square `i`) as a bitboard.
     #[inline(always)]
     pub const fn new(bits: u64) -> Self {
         Self(bits)
@@ -26,27 +28,34 @@ impl Bitboard {
         self.0
     }
 
+    /// True when no square is set.
     #[inline(always)]
     pub const fn is_empty(self) -> bool {
         self.0 == 0
     }
 
+    /// True when at least one square is set.
     #[inline(always)]
     pub const fn is_not_empty(self) -> bool {
         self.0 != 0
     }
 
+    /// True when `square` is in the set.
     #[inline(always)]
     pub const fn contains(self, square: Square) -> bool {
         self.0 & square.get_mask().0 != 0
     }
 
+    /// Number of squares in the set (a single `popcnt` instruction on modern CPUs).
     #[inline(always)]
     pub const fn count(self) -> u32 {
         self.0.count_ones()
     }
 
     /// The lowest set square, if any, without removing it.
+    ///
+    /// `trailing_zeros` counts the zero bits below the lowest one bit, which is
+    /// exactly that square's index (one `tzcnt` instruction).
     #[inline(always)]
     pub const fn lsb(self) -> Option<Square> {
         if self.0 == 0 {
@@ -57,6 +66,12 @@ impl Bitboard {
     }
 
     /// Removes the lowest set square and returns it, or `None` when empty.
+    ///
+    /// The trick: `x & (x - 1)` clears the lowest one bit. Subtracting one
+    /// turns the lowest one into a zero and every zero below it into a one;
+    /// the AND then keeps all higher bits and drops the rest. For example
+    /// `0b1011_0100 & 0b1011_0011 = 0b1011_0000`.
+    /// See <https://www.chessprogramming.org/General_Setwise_Operations#LS1BReset>.
     #[inline(always)]
     pub fn pop_lsb(&mut self) -> Option<Square> {
         let square = self.lsb()?;

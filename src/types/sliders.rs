@@ -1,3 +1,6 @@
+//! Attacks of sliding pieces (bishop, rook, queen), which depend on what
+//! blocks their rays.
+
 use crate::types::attacks::*;
 use crate::types::*;
 
@@ -7,6 +10,19 @@ use crate::types::*;
 
 /// Squares a rook on `square` attacks, given every occupied square. The first
 /// blocker on each ray is included, whichever side it belongs to.
+///
+/// Each ray is walked one square at a time and stops after the first occupied
+/// square. The callers remove own pieces from the result afterwards.
+///
+/// ```
+/// use drochess::types::{sliders::rook_attacks, Bitboard, Square};
+/// let a1 = Square::new_from_algebraic_notation("a1").unwrap();
+/// let a3 = Square::new_from_algebraic_notation("a3").unwrap();
+/// // A rook on a1 with a blocker on a3: a2, a3 up the file, b1 to h1 along the rank.
+/// let attacks = rook_attacks(a1, a3.get_mask());
+/// assert_eq!(attacks.count(), 2 + 7);
+/// assert!(attacks.contains(a3));
+/// ```
 pub fn rook_attacks(square: Square, occupancy: Bitboard) -> Bitboard {
     let (file, rank) = square.get_file_rank();
     // only keep bits on this rook’s rays

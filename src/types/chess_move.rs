@@ -1,3 +1,5 @@
+//! [`Move`]: a chess move packed into 16 bits, and its [`MoveFlags`].
+
 use crate::types::{PieceType, Square};
 use std::fmt::{self, Display};
 
@@ -12,9 +14,24 @@ const PROMO_CAPTURE_FLAGS_MASK: u8 = PROMOTION_FLAG_MASK | CAPTURE_FLAG_MASK;
 const INDEX_MASK: u16 = 0b111111;
 const FLAGS_MASK: u16 = 0b001111;
 
+/// A move packed into 16 bits, the same layout as in many engines (and
+/// described on the chessprogramming wiki):
+///
+/// ```text
+///  bits 15..12   11..6   5..0
+///       flags    to      from
+/// ```
+///
+/// Six bits hold a square index (0 to 63) and four bits hold [`MoveFlags`].
+/// Two bytes per move keep move lists small and cheap to copy, and the flags
+/// tell `make_move` what kind of move it is without looking at the board.
+/// See <https://www.chessprogramming.org/Encoding_Moves#From-To_Based>.
+///
+/// The moving piece is not stored: it is whatever stands on the from square.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Move(u16);
 impl Move {
+    /// Packs a from square, a to square and flags into a move.
     #[inline(always)]
     pub fn encode(from: Square, to: Square, flags: MoveFlags) -> Move {
         Self(
@@ -23,6 +40,7 @@ impl Move {
                 | (flags as u16) << FLAGS_OFFSET,
         )
     }
+    /// Unpacks the move into its from square, to square and flags.
     #[inline(always)]
     pub fn decode(&self) -> (Square, Square, MoveFlags) {
         (
@@ -51,14 +69,17 @@ impl Move {
         )
     }
 
+    /// The square the piece moves from (bits 0 to 5).
     #[inline(always)]
     pub fn get_from_square(&self) -> Square {
         Square::new((self.0 & INDEX_MASK) as u8)
     }
+    /// The square the piece moves to (bits 6 to 11).
     #[inline(always)]
     pub fn get_to_square(&self) -> Square {
         Square::new(((self.0 >> MOVE_TO_OFFSET) & INDEX_MASK) as u8)
     }
+    /// The kind of move (bits 12 to 15).
     #[inline(always)]
     pub fn get_flags(&self) -> MoveFlags {
         // A Move is only built by `encode`, which takes a valid MoveFlags,
@@ -71,34 +92,42 @@ impl Move {
         ((self.0 >> FLAGS_OFFSET) & FLAGS_MASK) as u8
     }
 
+    /// True for a plain move that captures nothing and is not special
+    /// (not a double pawn push, castle or promotion).
     #[inline(always)]
     pub fn is_quiet(&self) -> bool {
         let flags = self.get_flags_as_u8();
         flags == MoveFlags::Quiet as u8
     }
 
+    /// True for castling on either side.
     #[inline(always)]
     pub fn is_castle(&self) -> bool {
         let flags = self.get_flags_as_u8();
         (flags == MoveFlags::KingCastle as u8) || (flags == MoveFlags::QueenCastle as u8)
     }
 
+    /// True for any capture, including en passant and capturing promotions
+    /// (all of them have the capture bit, `0b0100`, set).
     #[inline(always)]
     pub fn is_capture(&self) -> bool {
         let flags = self.get_flags_as_u8();
         (flags & CAPTURE_FLAG_MASK) != 0
     }
+    /// True for an en passant capture.
     #[inline(always)]
     pub fn is_ep_capture(&self) -> bool {
         let flags = self.get_flags_as_u8();
         flags == MoveFlags::EpCapture as u8
     }
 
+    /// True for any promotion, capturing or not (the promotion bit, `0b1000`).
     #[inline(always)]
     pub fn is_promotion(&self) -> bool {
         let flags = self.get_flags_as_u8();
         (flags & PROMOTION_FLAG_MASK) != 0
     }
+    /// True for a promotion that also captures (both high bits set).
     #[inline(always)]
     pub fn is_promo_capture(&self) -> bool {
         let flags = self.get_flags_as_u8();
@@ -106,32 +135,54 @@ impl Move {
     }
 }
 
+/// The kind of a move, stored in the top four bits of a [`Move`].
+///
+/// The values are chosen so that single bits answer common questions:
+///
+/// | bit      | meaning when set |
+/// |----------|------------------|
+/// | `0b1000` | promotion        |
+/// | `0b0100` | capture          |
+/// | `0b0011` | for promotions, the piece: knight, bishop, rook, queen (0 to 3) |
+///
+/// So "is this a capture?" is one AND, with no list of cases. Values 6 and 7
+/// are unused. This is the scheme from
+/// <https://www.chessprogramming.org/Encoding_Moves#From-To_Based>.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum MoveFlags {
-    // QUIET
-    Quiet = 0b0000,          // 0
-    DoublePawnPush = 0b0001, // 1
+    /// A plain move to an empty square.
+    Quiet = 0b0000,
+    /// A pawn moving two squares from its starting rank; sets the en passant square.
+    DoublePawnPush = 0b0001,
 
-    // CASTLE
-    KingCastle = 0b0010,  // 2
-    QueenCastle = 0b0011, // 3
+    /// Castling on the king's side (`O-O`); stored as the king's move.
+    KingCastle = 0b0010,
+    /// Castling on the queen's side (`O-O-O`); stored as the king's move.
+    QueenCastle = 0b0011,
 
-    // CAPTURE
-    Capture = 0b0100,   // 4
-    EpCapture = 0b0101, // 5
+    /// Captures the piece on the to square.
+    Capture = 0b0100,
+    /// En passant: captures the pawn *behind* the to square.
+    EpCapture = 0b0101,
 
-    // QUIET PROMOTIONS
-    KnightPromotion = 0b1000, // 8
-    BishopPromotion = 0b1001, // 9
-    RookPromotion = 0b1010,   // 10
-    QueenPromotion = 0b1011,  // 11
+    /// Pawn reaches the last rank and becomes a knight.
+    KnightPromotion = 0b1000,
+    /// Pawn reaches the last rank and becomes a bishop.
+    BishopPromotion = 0b1001,
+    /// Pawn reaches the last rank and becomes a rook.
+    RookPromotion = 0b1010,
+    /// Pawn reaches the last rank and becomes a queen.
+    QueenPromotion = 0b1011,
 
-    // CAPTURE PROMOTIONS
-    KnightPromoCapture = 0b1100, // 12
-    BishopPromoCapture = 0b1101, // 13
-    RookPromoCapture = 0b1110,   // 14
-    QueenPromoCapture = 0b1111,  // 15
+    /// Pawn captures onto the last rank and becomes a knight.
+    KnightPromoCapture = 0b1100,
+    /// Pawn captures onto the last rank and becomes a bishop.
+    BishopPromoCapture = 0b1101,
+    /// Pawn captures onto the last rank and becomes a rook.
+    RookPromoCapture = 0b1110,
+    /// Pawn captures onto the last rank and becomes a queen.
+    QueenPromoCapture = 0b1111,
 }
 impl MoveFlags {
     /// Returns the flag for a 4-bit value, or `None` for the unused values
@@ -160,6 +211,7 @@ impl MoveFlags {
             _ => return None,
         })
     }
+    /// The piece a pawn promotes to, or `None` when the move is not a promotion.
     pub fn get_promotion_piece(&self) -> Option<PieceType> {
         match self {
             MoveFlags::QueenPromotion | MoveFlags::QueenPromoCapture => Some(PieceType::Queen),
