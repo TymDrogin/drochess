@@ -16,6 +16,7 @@ the code looks like. Notes on each row follow the tables.
 | M4: UCI, `v0.2.0` | 2026-12-14 | 0 | 30 M | 0 (first UCI build) | 457 KB (378 KB stripped) | 2.1 MB |
 | M5: measuring | 2026-12-14 | 38.0 M (71,817,540 nodes) | 40 M | −16 ± 17 vs `v0.2.0` | 487 KB (403 KB stripped) | 2.1 MB |
 | M6: search, `v0.3.0` | 2026-12-14 | 11.4 M (43,653,997 nodes) | 40 M | won 200 of 200 vs `v0.2.0` | 494 KB (410 KB stripped) | 2.0 MB |
+| M7: documentation, `v0.4.0` | 2026-12-14 | 8.9 M (43,653,997 nodes) | 33 M | 0 (no engine change) | 494 KB (410 KB stripped) | 2.2 MB |
 
 ### Code
 
@@ -28,6 +29,7 @@ the code looks like. Notes on each row follow the tables.
 | M4: UCI, `v0.2.0` | 3 | 2,013 | 1,414 | 103 | 128 (+6 ignored) | 0 | 9 | 0 | 7 | 8.8 s |
 | M5: measuring | 3 | 2,136 | 1,443 | 106 | 131 (+6 ignored) | 0 | 10 | 0 | 7 | 6.2 s |
 | M6: search, `v0.3.0` | 4 | 2,407 | 1,713 | 107 | 156 (+6 ignored) | 0 | 10 | 0 | 7 | 6.8 s |
+| M7: documentation, `v0.4.0` | 7 | 2,411 | 1,713 | 109 | 159 (+6 ignored) | 0 | 13 | 0 | 7 | 7.9 s |
 
 ### Notes
 
@@ -96,6 +98,22 @@ the code looks like. Notes on each row follow the tables.
   allocates almost nothing (a move list per node and the history), so peak
   memory is still the 2.0 MB baseline. Release PR included in the PR
   count.
+- **M7:** documentation, no engine change. Every public item has a `///`
+  description, and `#![warn(missing_docs)]` plus a CI job that runs
+  `cargo doc` with warnings as errors keep it that way (M7.1). The API docs
+  are published to GitHub Pages after every merge into `dev`, at
+  <https://tymdrogin.github.io/drochess/> (M7.4). `docs/ARCHITECTURE.md`
+  explains how the engine works (M7.2) and `docs/USER_GUIDE.md` how to use
+  it (M7.3). The search is untouched, so the bench node count is identical
+  to M6's and no match was played (Elo 0 by construction). Next to `v0.3.0`
+  on the same machine, bench speed was −0.4 % and `perft 6` +1.3 %: noise.
+  The absolute numbers are lower than M6's because this session's cloud
+  machine is slower (sessions vary by about 25 %). The binary is
+  byte-for-byte the same size, since comments don't reach it; peak memory
+  2.2 MB vs 2.0 MB is noise, since the code that runs is the same. The
+  3 new tests and 3 new "panic sites" are the same thing: the three code
+  examples in the docs run as tests, and each calls `.unwrap()` on a value
+  it knows is there. PRs 42 to 47 plus the release PR.
 
 ## How each column is measured
 
