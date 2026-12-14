@@ -165,6 +165,14 @@ mod tests {
     }
 
     #[test]
+    fn test_new_from_algebraic_notation_bad_input_is_none() {
+        for bad in ["", "e", "e33", "e3 ", "E3", "3e", "é3"] {
+            let result = panic::catch_unwind(|| Square::new_from_algebraic_notation(bad));
+            assert_eq!(result.ok(), Some(None), "{bad:?} should give None");
+        }
+    }
+
+    #[test]
     fn test_get_file_rank() {
         let sq = Square::new_from_file_rank(3, 5);
         let (file, rank) = sq.get_file_rank();

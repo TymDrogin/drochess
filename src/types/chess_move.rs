@@ -216,3 +216,18 @@ impl fmt::Display for MoveFlags {
         write!(f, "{}", s)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unused_flags_do_not_panic() {
+        for value in [6u8, 7, 16, 255] {
+            assert!(
+                std::panic::catch_unwind(|| MoveFlags::from_u8(value)).is_ok(),
+                "flag {value} should not panic"
+            );
+        }
+    }
+}
