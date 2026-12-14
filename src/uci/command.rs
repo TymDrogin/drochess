@@ -1,6 +1,8 @@
 //! Turning one line of UCI input into a [`Command`]. Parsing is a pure
 //! function, kept apart from executing, so it can be tested on strings.
 
+use crate::types::Side;
+
 /// The start of a `position` command: which position the moves start from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartingPosition {
@@ -30,6 +32,14 @@ pub enum Command {
     Go,
     Stop,
     Quit,
+    /// Debug: `d` shows the board, its FEN, hash and the pieces giving check.
+    Display,
+    /// Debug: `perft N`, or `go perft N` as in Stockfish, counts the
+    /// positions `N` plies deep, split by first move.
+    Perft(u8),
+    /// Debug: `play [white|black]` starts a console game against the
+    /// engine, with the human on the given side (White by default).
+    Play(Side),
 }
 
 /// Parses one line of input. Returns `None` for empty or unknown lines and
@@ -43,11 +53,25 @@ pub fn parse(line: &str) -> Option<Command> {
         "ucinewgame" => Some(Command::UciNewGame),
         "position" => parse_position(&tokens.collect::<Vec<_>>()),
         "setoption" => parse_setoption(&tokens.collect::<Vec<_>>()),
-        "go" => Some(Command::Go),
+        "go" => match tokens.next() {
+            Some("perft") => parse_depth(tokens.next()),
+            _ => Some(Command::Go),
+        },
         "stop" => Some(Command::Stop),
         "quit" => Some(Command::Quit),
+        "d" => Some(Command::Display),
+        "perft" => parse_depth(tokens.next()),
+        "play" => match tokens.next() {
+            None | Some("white") => Some(Command::Play(Side::White)),
+            Some("black") => Some(Command::Play(Side::Black)),
+            Some(_) => None,
+        },
         _ => None,
     }
+}
+
+fn parse_depth(token: Option<&str>) -> Option<Command> {
+    token?.parse().ok().map(Command::Perft)
 }
 
 fn parse_position(tokens: &[&str]) -> Option<Command> {
@@ -93,6 +117,18 @@ mod tests {
         assert_eq!(parse("go wtime 1000 btime 1000"), Some(Command::Go));
         assert_eq!(parse("stop"), Some(Command::Stop));
         assert_eq!(parse("quit"), Some(Command::Quit));
+    }
+
+    #[test]
+    fn debug_commands() {
+        assert_eq!(parse("d"), Some(Command::Display));
+        assert_eq!(parse("perft 4"), Some(Command::Perft(4)));
+        assert_eq!(parse("go perft 4"), Some(Command::Perft(4)));
+        assert_eq!(parse("perft"), None);
+        assert_eq!(parse("perft x"), None);
+        assert_eq!(parse("play"), Some(Command::Play(Side::White)));
+        assert_eq!(parse("play black"), Some(Command::Play(Side::Black)));
+        assert_eq!(parse("play red"), None);
     }
 
     #[test]
