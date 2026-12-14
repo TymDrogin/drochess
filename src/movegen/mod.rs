@@ -204,28 +204,83 @@ fn from_square(to: Square, dir: i32) -> Square {
     Square::new((to.get_index() as i32 - dir) as u8)
 }
 
-// Castling only checks the rights and that the squares between king and rook
-// are empty. Whether the king is in check or crosses an attacked square, and
-// whether the rook is really there, is checked in M3.3.
+/// Castling, with every rule except one: our rights, the squares between king
+/// and rook empty, our rook in its corner, and the king neither in check nor
+/// passing through or landing on an attacked square. The rook may pass an
+/// attacked square (b1 or b8).
+///
+/// Ethereal also checks the landing square here, although the legality
+/// filter would catch it, so castling moves are fully legal on their own.
 #[inline(always)]
 fn castling_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
     let us = pos.side_to_move;
+    let them = us.opposite();
     let side = us as usize;
     let rights = pos.castling_rights;
+    let rooks = pos.board.get_bitboard_of(PieceType::Rook, us);
     let king_start = Square::new(CASTLING_KING_START_INDEX[side]);
+
+    // The king walks from its start to its end square, one file at a time.
+    // None of those squares may be attacked.
+    let path_is_safe = |end: u8| {
+        let (low, high) = (
+            king_start.get_index().min(end as usize),
+            king_start.get_index().max(end as usize),
+        );
+        (low..=high).all(|i| !is_square_attacked(pos, Square::new(i as u8), them))
+    };
 
     if rights.can_castle_kingside(us)
         && (CASTLING_KINGSIDE_OCCUPANCY_MASK[side] & masks.occupancy).is_empty()
+        && rooks.contains(Square::new(CASTLING_ROOK_KINGSIDE_START_INDEX[side]))
+        && path_is_safe(CASTLING_KING_KINGSIDE_END_INDEX[side])
     {
         let king_end = Square::new(CASTLING_KING_KINGSIDE_END_INDEX[side]);
         moves.push(Move::encode(king_start, king_end, MoveFlags::KingCastle));
     }
     if rights.can_castle_queenside(us)
         && (CASTLING_QUEENSIDE_OCCUPANCY_MASK[side] & masks.occupancy).is_empty()
+        && rooks.contains(Square::new(CASTLING_ROOK_QUEENSIDE_START_INDEX[side]))
+        && path_is_safe(CASTLING_KING_QUEENSIDE_END_INDEX[side])
     {
         let king_end = Square::new(CASTLING_KING_QUEENSIDE_END_INDEX[side]);
         moves.push(Move::encode(king_start, king_end, MoveFlags::QueenCastle));
     }
+}
+
+/// Whether any piece of side `by` attacks `square`.
+///
+/// Instead of generating `by`'s moves and looking for one that lands on
+/// `square`, this works backwards. Attacks are symmetric: if a knight on
+/// `square` could jump to f3, then a knight on f3 can jump to `square`. So we
+/// pretend a piece of each kind stands on `square`, take its attack set, and
+/// check whether it hits a real enemy piece of that same kind:
+///
+/// - knight and king: their attack tables from `square`
+/// - bishop and rook: their ray attacks from `square` over the real board,
+///   so a piece in between blocks the ray just as in a game. Queens move
+///   like both, so they are counted on both kinds of ray.
+/// - pawn: the one piece whose attacks are not symmetric, since pawns only
+///   capture forwards. A pawn of the *defending* colour on `square` attacks
+///   exactly the squares an attacking pawn would capture onto `square` from.
+///
+/// Stockfish's `attackers_to` uses the same idea. It costs at most a handful
+/// of table lookups and two ray walks, and stops at the first attacker found.
+pub fn is_square_attacked(pos: &Position, square: Square, by: Side) -> bool {
+    let board = &pos.board;
+    let defender = by.opposite() as usize;
+    let index = square.get_index();
+    let occupancy = board.occupancy[0] | board.occupancy[1];
+    let queens = board.get_bitboard_of(PieceType::Queen, by);
+
+    (PAWN_ATTACKS[defender][index] & board.get_bitboard_of(PieceType::Pawn, by)).is_not_empty()
+        || (KNIGHT_ATTACKS[index] & board.get_bitboard_of(PieceType::Knight, by)).is_not_empty()
+        || (KING_ATTACKS[index] & board.get_bitboard_of(PieceType::King, by)).is_not_empty()
+        || (bishop_attacks(square, occupancy)
+            & (board.get_bitboard_of(PieceType::Bishop, by) | queens))
+            .is_not_empty()
+        || (rook_attacks(square, occupancy) & (board.get_bitboard_of(PieceType::Rook, by) | queens))
+            .is_not_empty()
 }
 
 #[cfg(test)]
@@ -379,6 +434,114 @@ mod tests {
     fn board_without_a_king_does_not_panic() {
         let moves = moves_of("4k3/8/8/8/8/8/8/R7 w - - 0 1");
         assert_eq!(moves.len(), 14);
+    }
+
+    fn attacked(fen: &str, square: &str, by: Side) -> bool {
+        is_square_attacked(&Position::from_fen(fen).unwrap(), sq(square), by)
+    }
+
+    #[test]
+    fn pawns_attack_diagonally_forwards_only() {
+        let fen = "4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1";
+        // White pawn e4 attacks d5 and f5, not e5 or the squares behind it.
+        assert!(attacked(fen, "d5", Side::White));
+        assert!(attacked(fen, "f5", Side::White));
+        assert!(!attacked(fen, "e5", Side::White));
+        assert!(!attacked(fen, "d3", Side::White));
+        // Black pawn d5 attacks c4 and e4, not d4 or c6.
+        assert!(attacked(fen, "e4", Side::Black));
+        assert!(attacked(fen, "c4", Side::Black));
+        assert!(!attacked(fen, "d4", Side::Black));
+        assert!(!attacked(fen, "c6", Side::Black));
+    }
+
+    #[test]
+    fn knights_and_kings_attack_their_patterns() {
+        let fen = "4k3/8/8/8/8/8/8/4K1N1 w - - 0 1";
+        assert!(attacked(fen, "f3", Side::White));
+        assert!(attacked(fen, "h3", Side::White));
+        assert!(!attacked(fen, "g3", Side::White));
+        assert!(attacked(fen, "d2", Side::White));
+        assert!(attacked(fen, "d7", Side::Black));
+        assert!(!attacked(fen, "e6", Side::Black));
+    }
+
+    #[test]
+    fn sliders_are_blocked_by_any_piece() {
+        // Bishop a1 is blocked by the Black pawn on c3; rook h8 by the knight on h4.
+        let fen = "4k2r/8/8/8/7n/2p5/8/B3K3 w - - 0 1";
+        assert!(attacked(fen, "b2", Side::White));
+        assert!(attacked(fen, "c3", Side::White));
+        assert!(!attacked(fen, "d4", Side::White));
+        assert!(attacked(fen, "h5", Side::Black));
+        assert!(attacked(fen, "h4", Side::Black));
+        assert!(!attacked(fen, "h3", Side::Black));
+    }
+
+    #[test]
+    fn queens_attack_along_lines_and_diagonals() {
+        let fen = "4k3/8/8/8/3Q4/8/8/4K3 w - - 0 1";
+        assert!(attacked(fen, "d8", Side::White));
+        assert!(attacked(fen, "h8", Side::White));
+        assert!(attacked(fen, "a1", Side::White));
+        assert!(!attacked(fen, "e6", Side::White));
+    }
+
+    #[test]
+    fn only_the_given_side_counts() {
+        // The White rook attacks e5, but Black doesn't.
+        let fen = "4k3/8/8/8/8/8/8/R3K3 w - - 0 1";
+        assert!(attacked(fen, "a5", Side::White));
+        assert!(!attacked(fen, "a5", Side::Black));
+    }
+
+    /// The castling moves in a position, as (kingside, queenside).
+    fn castles(fen: &str) -> (bool, bool) {
+        let moves = moves_of(fen);
+        let kingside = moves.iter().any(|m| m.get_flags() == MoveFlags::KingCastle);
+        let queenside = moves
+            .iter()
+            .any(|m| m.get_flags() == MoveFlags::QueenCastle);
+        (kingside, queenside)
+    }
+
+    #[test]
+    fn no_castling_out_of_check() {
+        assert_eq!(
+            castles("4r1k1/8/8/8/8/8/8/R3K2R w KQ - 0 1"),
+            (false, false)
+        );
+    }
+
+    #[test]
+    fn no_castling_through_an_attacked_square() {
+        // f1 and d1 are the squares the king crosses.
+        assert_eq!(castles("5rk1/8/8/8/8/8/8/R3K2R w KQ - 0 1"), (false, true));
+        assert_eq!(castles("3rk3/8/8/8/8/8/8/R3K2R w KQ - 0 1"), (true, false));
+    }
+
+    #[test]
+    fn no_castling_onto_an_attacked_square() {
+        assert_eq!(castles("6rk/8/8/8/8/8/8/R3K2R w KQ - 0 1"), (false, true));
+        assert_eq!(castles("2r1k3/8/8/8/8/8/8/R3K2R w KQ - 0 1"), (true, false));
+    }
+
+    #[test]
+    fn queenside_castling_allowed_when_only_b1_is_attacked() {
+        // The rook passes b1, the king doesn't, so an attack there is fine.
+        assert_eq!(castles("1r2k3/8/8/8/8/8/8/R3K2R w KQ - 0 1"), (true, true));
+    }
+
+    #[test]
+    fn no_castling_without_our_rook_in_the_corner() {
+        assert_eq!(castles("4k3/8/8/8/8/8/8/4K2R w KQ - 0 1"), (true, false));
+        // Another of our pieces in the corner doesn't count either.
+        assert_eq!(castles("4k3/8/8/8/8/8/8/N3K2R w KQ - 0 1"), (true, false));
+    }
+
+    #[test]
+    fn black_cannot_castle_through_an_attacked_square() {
+        assert_eq!(castles("r3k2r/8/8/8/8/8/8/4KR2 b kq - 0 1"), (false, true));
     }
 
     #[test]
