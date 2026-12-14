@@ -28,12 +28,8 @@ impl Display for Position {
         writeln!(f, "a b c d e f g h")?;
         for rank in (0..BOARD_SIDE_LENGTH).rev() {
             for file in 0..BOARD_SIDE_LENGTH {
-                // Depending on the current player to move it will "turn" the board
-                // using reversed indexing
-                let square = match self.side_to_move {
-                    Side::White => Square::new_from_file_rank(file as u8, rank as u8),
-                    Side::Black => Square::new_from_file_rank(7 - file as u8, 7 - rank as u8),
-                };
+                // Always from White's side, like Stockfish's `d` command
+                let square = Square::new_from_file_rank(file as u8, rank as u8);
 
                 let piece_char = match self.board.get_piece_at_square(square) {
                     None => EMPTY,
@@ -83,5 +79,26 @@ impl Display for Position {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::position::Position;
+
+    fn board_lines(fen: &str) -> Vec<String> {
+        let text = Position::from_fen(fen).unwrap().to_string();
+        text.lines().take(9).map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn board_is_printed_from_whites_side_for_either_side_to_move() {
+        for side in ["w", "b"] {
+            let lines = board_lines(&format!("4k3/8/8/8/8/8/8/R3K3 {side} - - 0 1"));
+            assert_eq!(lines[0], "a b c d e f g h", "side {side}");
+            assert_eq!(lines[1], ". . . . ♔ . . . 8", "side {side}");
+            assert_eq!(lines[7], ". . . . . . . . 2", "side {side}");
+            assert_eq!(lines[8], "♜ . . . ♚ . . . 1", "side {side}");
+        }
     }
 }
