@@ -381,6 +381,55 @@ mod tests {
         assert_eq!(moves.len(), 14);
     }
 
+    /// The castling moves in a position, as (kingside, queenside).
+    fn castles(fen: &str) -> (bool, bool) {
+        let moves = moves_of(fen);
+        let kingside = moves.iter().any(|m| m.get_flags() == MoveFlags::KingCastle);
+        let queenside = moves
+            .iter()
+            .any(|m| m.get_flags() == MoveFlags::QueenCastle);
+        (kingside, queenside)
+    }
+
+    #[test]
+    fn no_castling_out_of_check() {
+        assert_eq!(
+            castles("4r1k1/8/8/8/8/8/8/R3K2R w KQ - 0 1"),
+            (false, false)
+        );
+    }
+
+    #[test]
+    fn no_castling_through_an_attacked_square() {
+        // f1 and d1 are the squares the king crosses.
+        assert_eq!(castles("5rk1/8/8/8/8/8/8/R3K2R w KQ - 0 1"), (false, true));
+        assert_eq!(castles("3rk3/8/8/8/8/8/8/R3K2R w KQ - 0 1"), (true, false));
+    }
+
+    #[test]
+    fn no_castling_onto_an_attacked_square() {
+        assert_eq!(castles("6rk/8/8/8/8/8/8/R3K2R w KQ - 0 1"), (false, true));
+        assert_eq!(castles("2r1k3/8/8/8/8/8/8/R3K2R w KQ - 0 1"), (true, false));
+    }
+
+    #[test]
+    fn queenside_castling_allowed_when_only_b1_is_attacked() {
+        // The rook passes b1, the king doesn't, so an attack there is fine.
+        assert_eq!(castles("1r2k3/8/8/8/8/8/8/R3K2R w KQ - 0 1"), (true, true));
+    }
+
+    #[test]
+    fn no_castling_without_our_rook_in_the_corner() {
+        assert_eq!(castles("4k3/8/8/8/8/8/8/4K2R w KQ - 0 1"), (true, false));
+        // Another of our pieces in the corner doesn't count either.
+        assert_eq!(castles("4k3/8/8/8/8/8/8/N3K2R w KQ - 0 1"), (true, false));
+    }
+
+    #[test]
+    fn black_cannot_castle_through_an_attacked_square() {
+        assert_eq!(castles("r3k2r/8/8/8/8/8/8/4KR2 b kq - 0 1"), (false, true));
+    }
+
     #[test]
     fn castling_needs_rights_and_empty_squares() {
         let both = moves_of("4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1");
