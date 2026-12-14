@@ -86,3 +86,24 @@ impl CastlingRights {
         self.0 = 0;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn black_rights_read_back_as_set() {
+        let mut rights = CastlingRights::new();
+        rights.set_rights(Side::Black, CastlingSide::Kingside);
+        assert!(rights.can_castle_kingside(Side::Black));
+        assert!(!rights.can_castle_queenside(Side::Black));
+        assert!(!rights.can_castle(Side::White));
+    }
+
+    #[test]
+    fn white_rights_do_not_leak_into_black() {
+        let mut rights = CastlingRights::new();
+        rights.set_rights(Side::White, CastlingSide::Both);
+        assert!(!rights.can_castle(Side::Black));
+    }
+}
