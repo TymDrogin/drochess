@@ -28,8 +28,11 @@ pub enum Command {
         name: String,
         value: Option<String>,
     },
-    /// `go` with its arguments, which are read once there is a search.
-    Go,
+    /// `go [depth N]`. The clock arguments (`wtime`, `movetime` and the
+    /// rest) are ignored until time management arrives in M6.3.
+    Go {
+        depth: Option<u8>,
+    },
     Stop,
     Quit,
     /// Debug: `d` shows the board, its FEN, hash and the pieces giving check.
@@ -55,10 +58,7 @@ pub fn parse(line: &str) -> Option<Command> {
         "ucinewgame" => Some(Command::UciNewGame),
         "position" => parse_position(&tokens.collect::<Vec<_>>()),
         "setoption" => parse_setoption(&tokens.collect::<Vec<_>>()),
-        "go" => match tokens.next() {
-            Some("perft") => parse_depth(tokens.next()),
-            _ => Some(Command::Go),
-        },
+        "go" => parse_go(&tokens.collect::<Vec<_>>()),
         "stop" => Some(Command::Stop),
         "quit" => Some(Command::Quit),
         "d" => Some(Command::Display),
@@ -74,6 +74,18 @@ pub fn parse(line: &str) -> Option<Command> {
         },
         _ => None,
     }
+}
+
+fn parse_go(tokens: &[&str]) -> Option<Command> {
+    if tokens.first() == Some(&"perft") {
+        return parse_depth(tokens.get(1).copied());
+    }
+    // `depth` may come anywhere among the arguments; a bad value is ignored.
+    let depth = tokens
+        .windows(2)
+        .find(|pair| pair[0] == "depth")
+        .and_then(|pair| pair[1].parse().ok());
+    Some(Command::Go { depth })
 }
 
 fn parse_depth(token: Option<&str>) -> Option<Command> {
@@ -120,7 +132,16 @@ mod tests {
         assert_eq!(parse("uci"), Some(Command::Uci));
         assert_eq!(parse("  isready  "), Some(Command::IsReady));
         assert_eq!(parse("ucinewgame"), Some(Command::UciNewGame));
-        assert_eq!(parse("go wtime 1000 btime 1000"), Some(Command::Go));
+        assert_eq!(
+            parse("go wtime 1000 btime 1000"),
+            Some(Command::Go { depth: None })
+        );
+        assert_eq!(parse("go"), Some(Command::Go { depth: None }));
+        assert_eq!(
+            parse("go wtime 1000 depth 5"),
+            Some(Command::Go { depth: Some(5) })
+        );
+        assert_eq!(parse("go depth x"), Some(Command::Go { depth: None }));
         assert_eq!(parse("stop"), Some(Command::Stop));
         assert_eq!(parse("quit"), Some(Command::Quit));
     }

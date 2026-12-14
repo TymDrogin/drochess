@@ -3,20 +3,23 @@
 //! command line (`drochess bench [depth]`), as in Stockfish and Ethereal, so
 //! match and testing tools can call it without speaking UCI.
 //!
-//! Until there is a search (M6), each position is counted with perft, so
-//! "nodes" are perft leaves. The search replaces perft here, and from then
-//! on the total node count is a fingerprint of search behaviour: it changes
-//! only when the search does.
+//! Each position is searched to a fixed depth, so the total node count is a
+//! fingerprint of search behaviour: it changes only when the search does.
+//! (Until M6.1 the positions were counted with perft instead.)
 
 use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
 use super::{set_up, StartingPosition};
-use crate::movegen::perft;
+use crate::search::search;
 
 /// The depth `bench` uses when none is given. It keeps a release-build run
 /// to a few seconds.
 pub const DEFAULT_BENCH_DEPTH: u8 = 4;
+
+/// The seed for picking among equally good moves. The choice doesn't change
+/// the node count, but a fixed seed keeps `bench` fully repeatable.
+const BENCH_SEED: u64 = 1;
 
 /// The positions, from Stockfish's `benchmark.cpp` without its Chess960
 /// ones: openings, middlegames, endgames, mates to find and stalemates. A FEN may
@@ -93,10 +96,11 @@ impl BenchResult {
 /// then the totals, in the format of Stockfish's `bench`.
 pub fn bench(depth: u8, out: &mut impl Write) -> io::Result<BenchResult> {
     let mut nodes = 0;
+    let mut rng = fastrand::Rng::with_seed(BENCH_SEED);
     let start = Instant::now();
     for (i, line) in POSITIONS.iter().enumerate() {
         let position = parse_bench_line(line);
-        let count = perft(&position, depth);
+        let count = search(&position, depth, &mut rng).nodes;
         nodes += count;
         writeln!(
             out,
@@ -141,14 +145,16 @@ mod tests {
     #[test]
     fn stalemates_have_no_moves() {
         for line in &POSITIONS[47..] {
-            assert_eq!(perft(&parse_bench_line(line), 1), 0, "{line}");
+            let position = parse_bench_line(line);
+            assert!(crate::movegen::legal_moves(&position).is_empty(), "{line}");
         }
     }
 
     #[test]
     fn node_count_is_fixed() {
         // The fingerprint at depth 1: the number of legal moves summed over
-        // all positions. It changes only if a position or the counting does.
+        // all positions, since a depth-1 search visits each move once. It
+        // changes only if a position or the search does.
         let mut out = Vec::new();
         let result = bench(1, &mut out).unwrap();
         let text = String::from_utf8(out).unwrap();
