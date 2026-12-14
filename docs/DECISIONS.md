@@ -1,0 +1,63 @@
+# Design decisions
+
+Decisions agreed in the planning session of December 2026, before any rework of
+the hand-written engine (tagged `v0.1.0`). Each entry says what was chosen and
+why. When a decision changes, edit its entry and add the date and the reason,
+rather than deleting it.
+
+## Goal and scope
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | **"Done" means the engine plays complete legal games**: in the console, in a UCI GUI and on Lichess. No strength target. | First make it work; strength is a separate, later goal. |
+| D2 | **Standard chess only.** No Chess960 or other variants. Castling squares stay hard-coded. | Not planned; keeps castling simple. |
+| D3 | **Lichess comes last**, through the official `lichess-bot` bridge in front of our UCI engine. | No Lichess code in Rust; connect only once everything is tested. |
+
+## Project structure
+
+| # | Decision | Why |
+|---|---|---|
+| D4 | **All logic lives in the library** (`lib.rs`). `main.rs` is a thin entry point that only uses `drochess::…`. | `main.rs` currently re-declares the modules, so they compile twice and the types don't match. Tests and benchmarks need the library. |
+| D5 | **A new `types` module** holds `Square`, `Bitboard`, `PieceType`, `Side` and `Move`. | The basic vocabulary types get one home, and dependencies go one way: `types → position → movegen → search → uci`. |
+| D6 | **`Gamestate` is renamed `Position`**, and the module `position`. It holds `Board`, `CastlingRights`, Zobrist hashing and FEN. | Standard chess-programming name; FEN is how a position is created and saved. |
+| D7 | **FEN becomes `Position::from_fen(&str) -> Result<…>` and `Position::to_fen()`.** Each `Display` implementation lives next to the type it displays. | `to_fen` enables round-trip tests and the UCI `position` command. |
+| D8 | **`Bitboard` is a newtype**, `#[repr(transparent)] struct Bitboard(u64)`, with inlined operators, an iterator over set squares and `pop_lsb`. | Type safety at no runtime cost. Precomputed tables use raw `u64` inside their `const fn` generators, because operator traits can't run at compile time on stable Rust. |
+| D9 | **`utils` stays small.** Bit helpers go on `Bitboard`; empty files are deleted. | Avoid a catch-all drawer module. |
+| D10 | **The placeholder `engine` module is replaced** by `search` and `uci` modules when their milestones arrive. Fast configuration switching (the original intent of `EngineBuilder`) is covered by D16. | No speculative placeholders. |
+
+## Rules and move generation
+
+| # | Decision | Why |
+|---|---|---|
+| D11 | **Pseudo-legal generation plus a legality filter**: make each move and drop it if our king is left in check. Castling also checks that the king isn't in check and doesn't cross an attacked square. | Simplest to get right. A fully legal generator (pins and check masks) is a possible later optimisation. |
+| D12 | **Copy-make**: `Position` is `Copy`; a move is applied to a copy. | No undo code, so fewer bugs. Make/unmake in place can come later if profiling shows it matters. |
+| D13 | **En passant is stored as `Option<Square>`**, the square a pawn would capture onto. | Pawn capture generation needs that square; clearer than a file mask. |
+| D14 | **Slider attacks use ray-walking** (the existing `calculate_*_attacks`, fixed), behind `rook_attacks(sq, occ)` / `bishop_attacks(sq, occ)`. The unconditional x86 PEXT code is removed. | Obviously correct and portable. Magic bitboards or PEXT come later and are tested against ray-walking. |
+| D15 | **Move generation is plain functions**: `generate_moves(&Position) -> Vec<Move>` (pseudo-legal) and `legal_moves(&Position) -> Vec<Move>`. | Simplest to use and test. A fixed-size move list is a later optimisation. |
+
+## Engine, search and evaluation
+
+| # | Decision | Why |
+|---|---|---|
+| D16 | **Configuration is an `EngineConfig` struct** with `Default`, set in code and through UCI `setoption`. | Switch configurations fast, including from GUIs, lichess-bot and match tools, without recompiling. |
+| D17 | **One standard-input loop** speaking UCI, plus the debug commands `d` (display the board), `perft N`, `bench` and `play` (a console game against the engine). | The standard engine convention, with one code path. |
+| D18 | **Search features arrive one at a time**, each measured: negamax → alpha-beta → iterative deepening with time management → quiescence → MVV-LVA capture ordering. Each is a `setoption` toggle where it makes sense. | See what each feature is worth in strength and speed. |
+| D19 | **Evaluation is material plus piece-square tables.** Tapered (middlegame/endgame) tables are a later `EvalKind` option. | Material-only play is aimless. |
+| D20 | **Draws: threefold repetition (via a history of Zobrist hashes) and the 50-move rule** are scored as 0. | Needed for honest play; depends on independent Zobrist keys. |
+
+## Quality and measurement
+
+| # | Decision | Why |
+|---|---|---|
+| D21 | **Unit tests sit next to the code** (`#[cfg(test)]`). `tests/` holds public-API, FEN round-trip and perft tests. | Rust convention; several bugs are in private internals. |
+| D22 | **Perft uses the six standard positions** from the chessprogramming wiki. Shallow depths run in `cargo test`; deep ones are `#[ignore]` and run on demand. | Perft is the definitive test of move generation. |
+| D23 | **Every milestone records progress** in `docs/PROGRESS.md`: nodes per second (`bench`), Elo against the previous version (fastchess matches), release binary size and peak memory. The baseline row is `v0.1.0`. | See progress over time. |
+| D24 | **CI on every pull request**: `cargo build`, `cargo test`, `cargo clippy`, `cargo fmt --check`. Failures block merging. The one-off reformat is its own pull request. | Nothing broken reaches `dev`. |
+| D25 | **Stay on Rust edition 2021** for now. | Moving to 2024 is on the TODO list in the roadmap. |
+
+## Workflow and versioning
+
+| # | Decision | Why |
+|---|---|---|
+| D26 | **One task = one `task/<name>` branch in its own git worktree** (`.claude/worktrees/<name>`). The branch is pushed and opened as a pull request into `dev`. The author reviews and merges it on GitHub. | Every change is reviewed and isolated, and can be thrown away cheaply. |
+| D27 | **`v0.1.0` marks the engine as written by hand** by its author, before the rework (GitHub release `v0.1.0`). Later milestones bump the version. | Remember the original and see the progress. |
