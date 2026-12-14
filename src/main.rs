@@ -1,5 +1,6 @@
 use std::io;
 
+use drochess::config::EngineConfig;
 use drochess::uci::bench::{bench, DEFAULT_BENCH_DEPTH};
 
 /// `drochess` starts the UCI loop; `drochess bench [depth]` runs the speed
@@ -14,7 +15,7 @@ fn main() -> io::Result<()> {
                 })?,
                 None => DEFAULT_BENCH_DEPTH,
             };
-            bench(depth, &mut io::stdout().lock())?;
+            bench(depth, &EngineConfig::default(), &mut io::stdout().lock())?;
             Ok(())
         }
         _ => drochess::uci::run(),

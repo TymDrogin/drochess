@@ -27,9 +27,10 @@ const ENGINE_NAME: &str = "drochess";
 const ENGINE_AUTHOR: &str = "Tym Drogin";
 
 /// The search depth of a `go` without `depth`, and of the engine's moves in
-/// `play`. Deep enough to see a capture and its recapture, and quick enough
-/// (well under a second) for fast games. Time management replaces it in M6.3.
-pub const DEFAULT_GO_DEPTH: u8 = 3;
+/// `play`. With alpha-beta, depth 4 takes at most about 50 ms on the bench
+/// positions, quick enough for fast games; depth 5 can take half a second.
+/// Time management replaces it in M6.3.
+pub const DEFAULT_GO_DEPTH: u8 = 4;
 
 /// What the engine remembers between commands.
 pub struct Uci {
@@ -106,7 +107,7 @@ impl Uci {
             Command::Go { depth } => {
                 let depth = depth.unwrap_or(DEFAULT_GO_DEPTH).max(1);
                 let start = Instant::now();
-                let result = search(&self.position, depth, &mut self.rng);
+                let result = search(&self.position, depth, &self.config, &mut self.rng);
                 writeln!(out, "{}", info_line(depth, &result, start.elapsed()))?;
                 // The null move `0000` when there is no legal move.
                 let best = result.best_move.map_or("0000".to_string(), |m| m.to_uci());
@@ -118,7 +119,11 @@ impl Uci {
             Command::Perft(depth) => self.perft(depth, out)?,
             Command::Play(human) => self.start_game(human, out)?,
             Command::Bench(depth) => {
-                bench::bench(depth.unwrap_or(bench::DEFAULT_BENCH_DEPTH), out)?;
+                bench::bench(
+                    depth.unwrap_or(bench::DEFAULT_BENCH_DEPTH),
+                    &self.config,
+                    out,
+                )?;
             }
         }
         out.flush()?;
@@ -128,7 +133,13 @@ impl Uci {
     /// The engine's move in `play` games: a search at the default depth,
     /// or `None` when there is no legal move.
     fn choose_move(&mut self) -> Option<Move> {
-        search(&self.position, DEFAULT_GO_DEPTH, &mut self.rng).best_move
+        search(
+            &self.position,
+            DEFAULT_GO_DEPTH,
+            &self.config,
+            &mut self.rng,
+        )
+        .best_move
     }
 }
 
@@ -239,6 +250,7 @@ mod tests {
             lines[2..],
             [
                 "option name Seed type spin default 0 min 0 max 2147483647",
+                "option name AlphaBeta type check default true",
                 "uciok",
                 "readyok"
             ]
