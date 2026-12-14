@@ -1,11 +1,10 @@
 use crate::gamestate::{
     board::*,
     castling_rights::{CastlingRights, CastlingSide},
-    chess_move::Move,
-    chess_move::MoveFlags,
     constants::*,
     Gamestate,
 };
+use crate::types::*;
 use std::fmt::{self, Display};
 use std::{collections::HashMap, fmt::write};
 

@@ -1,7 +1,7 @@
-use drochess::gamestate::board::Square;
 use drochess::gamestate::Gamestate;
 use drochess::movegen::sliders::calculate_rook_attacks;
 use drochess::movegen::MoveGen;
+use drochess::types::Square;
 use drochess::utils::fen::Fen;
 
 fn print_bitboard(bitboard: u64) {

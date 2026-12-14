@@ -1,4 +1,4 @@
-use crate::gamestate::board::*;
+use crate::types::*;
 //https://www.chessprogramming.org/Square_Mapping_Considerations
 // Movegen uses LERF mapping
 

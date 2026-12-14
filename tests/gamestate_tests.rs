@@ -3,6 +3,7 @@ mod tests {
     const BLACK_SIDE_OFFSET: u8 = 2;
     mod square_tests {
         use drochess::gamestate::{board::*, constants::*};
+        use drochess::types::*;
         use std::panic;
 
         #[test]
@@ -101,6 +102,7 @@ mod tests {
 
     mod board_tests {
         use drochess::gamestate::{board::*, constants::*};
+        use drochess::types::*;
 
         #[test]
         fn test_place_piece_and_get_bitboard() {
