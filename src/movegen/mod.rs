@@ -8,7 +8,7 @@ use constants::*;
 use masks::*;
 use sliders::*;
 
-// Move generation is a set of plain functions (D15). `generate_moves` returns
+// Move generation is a set of plain functions (D15). `pseudo_legal_moves` returns
 // pseudo-legal moves: every move that follows the pieces' movement rules,
 // including ones that leave our own king in check. The legality filter comes
 // on top (D11).
@@ -27,7 +27,7 @@ const CAPTURE_PROMOTIONS: [MoveFlags; 4] = [
 ];
 
 /// Every pseudo-legal move for the side to move.
-pub fn generate_moves(pos: &Position) -> Vec<Move> {
+pub fn pseudo_legal_moves(pos: &Position) -> Vec<Move> {
     // 218 is the most moves any legal chess position has, so the list never
     // grows after this allocation.
     let mut moves = Vec::with_capacity(218);
@@ -204,7 +204,7 @@ mod tests {
     const KIWIPETE: &str = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
 
     fn moves_of(fen: &str) -> Vec<Move> {
-        generate_moves(&Position::from_fen(fen).unwrap())
+        pseudo_legal_moves(&Position::from_fen(fen).unwrap())
     }
 
     fn sq(name: &str) -> Square {
@@ -242,7 +242,7 @@ mod tests {
             let pos = Position::from_fen(fen).unwrap();
             let own = pos.board.occupancy[pos.side_to_move as usize];
             let enemies = pos.board.occupancy[pos.side_to_move.opposite() as usize];
-            for m in generate_moves(&pos) {
+            for m in pseudo_legal_moves(&pos) {
                 let to = m.get_to_square();
                 assert!(!own.contains(to), "{m} lands on its own piece");
                 if !m.is_ep_capture() {

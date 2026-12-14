@@ -1,4 +1,4 @@
-use drochess::movegen::generate_moves;
+use drochess::movegen::pseudo_legal_moves;
 use drochess::movegen::sliders::rook_attacks;
 use drochess::position::Position;
 use drochess::types::{Bitboard, Square};
@@ -19,7 +19,7 @@ fn main() {
     let pawn_double_push_fen: &str = "rnbqkbnr/8/8/p6p/1ppp4/4ppp1/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     let castling_fen: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1";
     let game: Position = Position::from_fen(castling_fen).unwrap();
-    let moves = generate_moves(&game);
+    let moves = pseudo_legal_moves(&game);
     print!("The total moves at this position is: {}", moves.len());
     println!();
     for chm in &moves {
