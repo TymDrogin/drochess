@@ -1,16 +1,12 @@
 pub mod board;
 pub mod castling_rights;
-pub mod chess_move;
 pub mod constants;
 pub mod zobrist;
 
 use crate::gamestate::constants::PIECE_TYPES_NUM;
+use crate::types::{Bitboard, PieceType, Side, Square};
 
-use self::{
-    board::{Bitboard, Board, PieceType, Side, Square},
-    castling_rights::CastlingRights,
-    zobrist::*,
-};
+use self::{board::Board, castling_rights::CastlingRights, zobrist::*};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Gamestate {

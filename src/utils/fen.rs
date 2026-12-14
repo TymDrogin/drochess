@@ -5,6 +5,7 @@ use crate::gamestate::{
     zobrist::*,
     Gamestate,
 };
+use crate::types::*;
 use core::str;
 use thiserror::Error;
 

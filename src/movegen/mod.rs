@@ -2,13 +2,8 @@ pub mod constants;
 pub mod masks;
 pub mod sliders;
 
-use crate::gamestate::{
-    board::*,
-    castling_rights::*,
-    chess_move::{Move, MoveFlags},
-    constants::*,
-    Gamestate,
-};
+use crate::gamestate::{castling_rights::*, constants::*, Gamestate};
+use crate::types::*;
 use constants::*;
 use masks::*;
 

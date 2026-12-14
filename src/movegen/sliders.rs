@@ -1,6 +1,7 @@
-use crate::gamestate::{board::*, constants::*};
+use crate::gamestate::constants::*;
 use crate::movegen::constants::NORTH;
 use crate::movegen::masks::*;
+use crate::types::*;
 
 use core::arch::x86_64::_pext_u64;
 

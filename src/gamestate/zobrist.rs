@@ -3,9 +3,9 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
 use crate::gamestate::board::*;
-use crate::gamestate::chess_move::*;
 use crate::gamestate::constants::*;
 use crate::gamestate::*;
+use crate::types::*;
 use castling_rights::CastlingSide;
 
 const SEED: u64 = 1231231;

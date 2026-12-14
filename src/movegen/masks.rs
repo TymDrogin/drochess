@@ -1,9 +1,7 @@
 use crate::{
-    gamestate::{
-        board::*,
-        constants::{BOARD_NUM_OF_SQUARES, BOARD_SIDE_LENGTH, SIDE_NUM},
-    },
+    gamestate::constants::{BOARD_NUM_OF_SQUARES, BOARD_SIDE_LENGTH, SIDE_NUM},
     movegen::constants::*,
+    types::*,
 };
 
 pub const KING_ATTACKS: [Bitboard; BOARD_NUM_OF_SQUARES] = generate_king_attacks();

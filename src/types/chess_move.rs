@@ -1,4 +1,4 @@
-use crate::gamestate::board::*;
+use crate::types::{PieceType, Square};
 
 const MOVE_TO_OFFSET: u16 = 6;
 const FLAGS_OFFSET: u16 = 12;
@@ -13,7 +13,7 @@ const PROMO_CAPTURE_FLAGS_MASK: u8 = PROMOTION_FLAG_MASK | CAPTURE_FLAG_MASK;
 const INDEX_MASK: u16 = 0b111111;
 const FLAGS_MASK: u16 = 0b001111;
 
-#[derive(Clone)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Move(u16);
 impl Move {
     #[inline(always)]

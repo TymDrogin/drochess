@@ -1,4 +1,4 @@
-use crate::gamestate::board::Side;
+use crate::types::Side;
 
 const CASTLING_SHIFT: u8 = 2;
 const CASTLING_SIDE_MASK: u8 = 0b0000_00_11; // 2 bits for each side, 2 bits for white and 2 bits for black
