@@ -1,4 +1,4 @@
-use drochess::movegen::sliders::calculate_rook_attacks;
+use drochess::movegen::sliders::rook_attacks;
 use drochess::movegen::MoveGen;
 use drochess::position::Position;
 use drochess::types::{Bitboard, Square};
@@ -34,7 +34,7 @@ fn main() {
 
     let rook_sq = Square::new_from_file_rank(3, 3);
     let occ_empty = Bitboard::EMPTY;
-    let attacks = calculate_rook_attacks(rook_sq, occ_empty);
+    let attacks = rook_attacks(rook_sq, occ_empty);
     println!("Rook attacks from d4 on empty board:");
     print_bitboard(attacks);
 
@@ -43,7 +43,7 @@ fn main() {
     let blockers = Square::new_from_file_rank(0, 2).get_mask() | // a3
         Square::new_from_file_rank(2, 0).get_mask(); // c1;
 
-    let attacks = calculate_rook_attacks(rook_sq, blockers);
+    let attacks = rook_attacks(rook_sq, blockers);
     println!("\nRook attacks from a1 with blockers on a3 & c1:");
     print_bitboard(attacks);
 }
