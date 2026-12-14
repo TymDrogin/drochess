@@ -1,0 +1,1 @@
+pub const CASTLING_CONFIGURATIONS_NUM: usize = 16;

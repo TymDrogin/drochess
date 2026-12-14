@@ -1,4 +1,5 @@
-pub mod gamestate;
-pub mod utils;
+pub mod config;
 pub mod movegen;
-pub mod engine;
+pub mod position;
+pub mod types;
+pub mod uci;

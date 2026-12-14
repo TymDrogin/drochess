@@ -1,59 +1,76 @@
-# Drochess Chess Engine
+# Drochess chess engine
 
-**Drochess** is a chess engine I'm developing in my free time.  
-The engine is fully implemented in Rust and aims to be both **simple in design** and **fast** in execution.
+Drochess is a chess engine I am working on in my free time.
+The engine is fully implemented in Rust, and aims to be simple in design and fast.
+I am trying to use most of the conventional techniques for developing an engine while
+maintaining the clarity of the design and using as many nice developer features Rust has to offer as possible.
 
-I'm using most conventional techniques for chess engine development while maintaining **clarity** in design and leveraging **Rust’s developer-friendly features** wherever possible.
+If you are interested in contributing, please do.
+Every module does exactly what you would expect it to do.
 
-If you're interested in contributing, feel free to jump in!  
-Each module does exactly what you'd expect it to do. Utility functions that don’t fit a specific category are located in the `utils` module.
+The plan for finishing the engine is in [docs/ROADMAP.md](docs/ROADMAP.md), and the
+design decisions behind it are in [docs/DECISIONS.md](docs/DECISIONS.md).
+Release `v0.1.0` is the engine as I first wrote it by hand.
 
-Current state of the engine is in the dev branch! 
+## Status
 
----
+Release `v0.2.0` ("plays legal moves") speaks UCI, so it runs in any chess GUI
+(Cute Chess, Arena) or match tool, but it plays a random legal move.
 
-## Features
+- **Position**: bitboards, castling rights, en passant, Zobrist hashing, FEN in and out.
+- **Move generation**: fully legal, checked with perft on the six standard
+  test positions (about 30 million positions per second).
+- **UCI**: `uci`, `isready`, `ucinewgame`, `position`, `go`, `stop`, `quit`,
+  `setoption` (option `Seed`).
+- **Debug commands**: `d` (show the board), `perft N`, `play [white|black]`
+  (a console game). See [docs/demos/M4.md](docs/demos/M4.md) for examples.
+- **Not yet**: search and evaluation. See the roadmap.
 
-- **Game States** – Full implementation of game state management.
-- **FEN Processor** – Parses and processes FEN strings to initialize the board.
-- **Display** – Nicely formatted board and move display in the console.
-- **Move Generation** – Bitboard-based move generation.
+## Libraries
 
----
+- **thiserror**: easy errors.
+- **fastrand**: random numbers (the random mover). The Zobrist keys are
+  computed at compile time by the engine itself.
 
-## Libraries Used
-
-- [`thiserror`](https://crates.io/crates/thiserror) – For simple and ergonomic error handling.
-- [`rand`](https://crates.io/crates/rand) – Random number generation (e.g., Zobrist hashing).
-- [`once_cell`](https://crates.io/crates/once_cell) – Used to define compile-time arrays of random numbers for Zobrist hashing.
-
----
-
-## Getting Started
+## Getting started
 
 ### Prerequisites
 
-- [Rust](https://www.rust-lang.org/tools/install) – Install Rust with `rustup`.
-- A **CPU with BMI (Bit Manipulation Instructions)** support is currently required. (for PEXT-based sliding pieces movegen).
-- Future versions will include **magic bitboards** as a fallback for multiplatform support.
+- [Rust](https://www.rust-lang.org/tools/install)
 
 ### Installation
 
 1. Clone the repository:
     ```sh
-    git clone https://github.com/TymDrogin/rusty-chess-engine/
+    git clone https://github.com/TymDrogin/drochess
     ```
 2. Navigate to the project directory:
     ```sh
-    cd rusty-chess-engine
+    cd drochess
     ```
 3. Build the project:
     ```sh
     cargo build
     ```
 
-### Running the Engine
+### Running the engine
 
-To run the chess engine:
 ```sh
-cargo run
+cargo run --release
+```
+
+Then type UCI commands, for example `position startpos moves e2e4`, `d`, `go`
+or `play`. In a GUI, add `target/release/drochess` as a UCI engine.
+
+### Tests
+
+```sh
+cargo test
+```
+
+Benchmarks (`bench`) are planned for milestone M5.
+
+## Contributing
+
+Every change goes through a pull request into `dev`. CI must pass: build, tests,
+clippy and `cargo fmt --check`, so run `cargo fmt` before committing.

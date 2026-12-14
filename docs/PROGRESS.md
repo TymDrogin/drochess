@@ -1,0 +1,144 @@
+# Progress
+
+One row per milestone or search feature (decision D23), so progress is visible over time.
+
+Two tables, one row per milestone in each: what the engine does, then what
+the code looks like. Notes on each row follow the tables.
+
+### Engine
+
+| Version / change | Date | Speed (nodes/s, `bench`) | Strength (Elo vs previous) | Release binary | Peak memory |
+|---|---|---|---|---|---|
+| `v0.1.0` hand-written engine | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB |
+| M1: restructure | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB |
+| M2: correct position | 2026-12-14 | 0 | 0 | 391 KB (320 KB stripped) | 2.0 MB |
+| M3: correct move generation | 2026-12-14 | 0 (perft: 32 M/s) | 0 | 404 KB (333 KB stripped) | 2.0 MB |
+| M4: UCI, `v0.2.0` | 2026-12-14 | 0 (perft: 30 M/s) | 0 (first UCI build) | 457 KB (378 KB stripped) | 2.1 MB |
+
+### Code
+
+| Version / change | PRs | Engine code lines | Test code lines | Comment lines | Tests passing | Clippy warnings | Panic sites | `unsafe` | Dependencies | Release build |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `v0.1.0` hand-written engine | – | 1,522 | 154 | 96 | 14 | 96 | 24 | 3 | 15 | 9.8 s |
+| M1: restructure | 5 | 1,563 | 197 | 96 | 17 | 41 | 25 | 3 | 15 | 9.1 s |
+| M2: correct position | 6 | 1,603 | 467 | 88 | 40 | 35 | 22 | 3 | 6 | 7.1 s |
+| M3: correct move generation | 5 | 1,782 | 1,085 | 100 | 96 (+6 ignored) | 24 | 10 | 0 | 6 | 7.8 s |
+| M4: UCI, `v0.2.0` | 3 | 2,013 | 1,414 | 103 | 128 (+6 ignored) | 0 | 9 | 0 | 7 | 8.8 s |
+
+### Notes
+
+- **`v0.1.0`:** no search yet. Memory measured while running the demo in
+  `main.rs`, since there is no `bench`. Most clippy warnings are dead code.
+- **M1:** code moved into `types`, `position` and `movegen`; `Bitboard`
+  newtype. Same demo output and sizes as `v0.1.0`, so the newtype costs
+  nothing. Clearing dead code more than halved the clippy warnings.
+- **M2:** castling rights as flag bits, en passant as `Option<Square>`, `u16`
+  full-move counter, no parsing panics, Zobrist keys from one compile-time
+  stream, `Position::to_fen`, display from White's side. Removing `rand` and
+  `once_cell` made the binary smaller, cut dependencies from 15 to 6 and the
+  build time by about 2 s. Test code more than doubled, from the test-first
+  bug fixes.
+- **M3:** slider attacks fixed (two bugs in one bishop mask) and the PEXT
+  code removed; pseudo-legal moves for every piece; `is_square_attacked`;
+  legal castling; `make_move` with an incremental Zobrist hash, checked
+  against a full recompute in debug builds; `legal_moves`, `perft` and
+  `perft_divide`. All six standard perft positions match their published
+  counts at every depth (up to 193,690,690 nodes for Kiwipete at depth 5).
+  Removing PEXT took `unsafe` to 0. Panic sites fell from 22 to 10 as the
+  `todo!()` stubs went. Test code more than doubled again, to 1,085 lines.
+  The 24 clippy warnings were measured before the tidy-up (PR #27), which
+  brought clippy to 0 and made CI fail on any new warning
+  (`-D warnings`).
+- **M4:** the UCI loop (`uci`, `isready`, `ucinewgame`, `position`, `go`,
+  `stop`, `quit`, `setoption`), the debug commands `d`, `perft` / `go perft`
+  and `play`, and a `go` that plays a random legal move. `fastrand` is the
+  one new dependency (D28), which makes 7 crates, and it gives the first real
+  option, `Seed`. The board now prints as an ASCII grid. Strength stays 0:
+  `v0.1.0` couldn't speak UCI, so there is nothing to play against yet; the
+  first Elo comes in M5. Instead, a fastchess match of the engine against
+  itself (200 games at 2 s + 0.02 s, about 70,000 plies) finished with no
+  illegal moves, crashes or time losses: 24 mates, 7 stalemates and 169
+  draws by material, the 50-move rule or repetition. Speed is perft for depths
+  1 to 6 again (4.2 s), the same as M3 within run-to-run noise. Peak memory
+  is a UCI session with `go`, `perft 5` and a `play` move.
+
+## How each column is measured
+
+- **Speed:** `bench` (roadmap M5) searches a fixed set of positions to a fixed
+  depth and reports nodes per second. The total node count is noted too: it
+  only changes when search behaviour changes.
+- **Strength:** a fastchess match of the new build against the previous row's
+  build, for example 100–200 games at 10 s + 0.1 s from a small opening book.
+  Reported as Elo ± error margin.
+- **Release binary:** size of `target/release/drochess` from `cargo build --release`,
+  as built and after `strip`.
+- **Peak memory:** maximum resident set size (RSS) of the engine process, read
+  from the operating system when it exits (`wait4` / `ru_maxrss`), during `bench`
+  once it exists. Don't measure through a Python wrapper: that reports Python's
+  own memory, about 12 MB.
+
+- **PRs:** pull requests merged into `dev` for that milestone.
+- **Engine and test code lines:** lines of Rust code, without comments or
+  blank lines, counted with [`tokei`](https://github.com/XAMPPRocky/tokei).
+  Test code is `tests/` plus every `#[cfg(test)]` module in `src/` (from that
+  line to the end of the file); everything else in `src/` is engine code.
+- **Comment lines:** comment lines in the engine code, from the same `tokei`
+  run. `tokei` counts doc comments (`///`, `//!`) as code, so this column
+  holds plain `//` comments only, and the engine code lines include the doc
+  comments (196 of the 2,013 at M4).
+- **Tests passing:** the sum of the `N passed` lines of `cargo test`, unit,
+  integration and doc tests together.
+- **Clippy warnings:** distinct warnings from `cargo clippy --all-targets`,
+  counted once each even when several targets (lib, bin, tests) report the
+  same one. Clippy's default lints only, as in CI.
+- **Panic sites:** occurrences of `.unwrap()`, `.expect(`, `panic!`,
+  `unreachable!`, `todo!` and `unimplemented!` in engine code. A panic is
+  for internal bugs only; outside input gets an `Option` or `Result`.
+- **`unsafe`:** occurrences of the `unsafe` keyword in engine code (the PEXT
+  intrinsic until M3 removed it).
+- **Dependencies:** distinct crates in `cargo tree -e normal`, direct and
+  indirect, not counting `drochess` itself. Build and dev dependencies
+  are not counted.
+- **Release build:** wall-clock time of `cargo build --release` after
+  `cargo clean`, with crates already downloaded. Median of three runs.
+
+## Why the binary and memory numbers are what they are
+
+- **Baseline:** an empty Rust program built with the same release profile is
+  368 KB (299 KB stripped) and peaks at 2.0 MB. Almost all of that is Rust's
+  standard library (formatting, panics, I/O), which is linked into every
+  binary, plus the dynamically loaded C library.
+- **Binary size:** our own code is the difference from that baseline, about
+  23 KB at M2, 36 KB at M3, which added move generation, `make_move` and
+  perft, and 89 KB at M4. M4's 53 KB jump comes from reading standard input
+  and writing text (more of the standard library's I/O and formatting gets
+  linked in), the timer behind `perft`'s speed line, and `fastrand`. The drop from 432 KB at M1 comes from removing `rand` and
+  `once_cell`: the Zobrist keys are now computed at compile time and stored
+  as about 6 KB of constant data.
+- **Peak memory:** 2.0 MB is the process baseline (the loaded program, the C
+  library and the stack). A `Position` is under 150 bytes, and there is no
+  search or transposition table yet, so the engine itself adds nothing
+  measurable. Expect this to grow at M6, when a search runs, and later with
+  a transposition table, whose size is set as an option.
+- **Speed:** still 0, because there is no `bench` until M5. Until then the
+  Engine table shows perft speed: leaf positions counted per second for the
+  start position at depths 1 to 6 (124 M nodes in 3.9 s), one thread,
+  release build. Perft counts the last ply without playing it ("bulk
+  counting"), so search will visit fewer nodes per second. What we expect
+  to matter once `bench` runs, in rough order:
+  - the legality check (D11): every pseudo-legal move is played on a copy
+    just to see whether the king is left in check; fully legal generation
+    (pins and a check mask) would skip that
+  - `get_piece_at_square` scanning 12 bitboards on every move, which a
+    64-square piece array would make a single lookup
+  - copy-make (D12): a `Position` is about 130 bytes, so copying it per move
+    is cheap, but make/unmake in place could replace it if profiling says so
+  - slider attacks by ray-walking (D14), which magic bitboards or PEXT would
+    replace
+  - a `Vec` allocated for every move list (D15), which a fixed-size list
+    would replace
+
+## Machine
+
+Numbers are only comparable when measured on the same machine. The rows above:
+Linux x86_64 cloud container with 4 cores, rustc 1.97.0, the release profile from `Cargo.toml`.
