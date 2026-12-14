@@ -15,8 +15,10 @@ hand-written `v0.1.0`.
 The author is the coordinator's approver; every step passes through them:
 
 1. Propose the task's scope (one roadmap item) and wait for approval.
-2. Work on branch `task/<name>` in the worktree `.claude/worktrees/<name>`,
-   created from `dev` ([docs/WORKFLOW.md](docs/WORKFLOW.md)).
+2. Work on the branch your session is assigned. Cloud sessions are given a
+   `claude/…` branch and their own copy of the repository. Without an
+   assigned branch, create `task/<name>` from `dev` in the worktree
+   `.claude/worktrees/<name>` ([docs/WORKFLOW.md](docs/WORKFLOW.md)).
 3. Push the branch, open a pull request into `dev`, and wait for CI to be
    green: build and test, clippy, formatting.
 4. The author reviews and merges on GitHub with a merge commit. Then update the
