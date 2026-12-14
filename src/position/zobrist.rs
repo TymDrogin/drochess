@@ -110,3 +110,25 @@ fn generate_enpassant_hashes(seed: u64) -> [u64; BOARD_SIDE_LENGTH] {
     }
     array
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    fn all_keys() -> Vec<u64> {
+        let mut keys: Vec<u64> = PIECE_HASHES.iter().flatten().copied().collect();
+        keys.extend(CASTLING_HASHES.iter());
+        keys.extend(EN_PASSANT_HASHES.iter());
+        keys.extend(SIDE_HASHES.iter());
+        keys
+    }
+
+    #[test]
+    fn keys_are_distinct_and_nonzero() {
+        let keys = all_keys();
+        assert!(keys.iter().all(|k| *k != 0), "a key is zero");
+        let unique: HashSet<u64> = keys.iter().copied().collect();
+        assert_eq!(unique.len(), keys.len(), "two keys are equal");
+    }
+}
