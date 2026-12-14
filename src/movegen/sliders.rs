@@ -143,3 +143,26 @@ pub fn calculate_bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard
 
     attack
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sq(name: &str) -> Square {
+        Square::new_from_algebraic_notation(name).unwrap()
+    }
+
+    fn bb(names: &[&str]) -> Bitboard {
+        names
+            .iter()
+            .fold(Bitboard::EMPTY, |acc, name| acc | sq(name).get_mask())
+    }
+
+    #[test]
+    fn bishop_stops_at_first_south_east_blocker() {
+        // Bishop on c3, blocker on d2: going south-east it sees d2 but not e1.
+        let attacks = calculate_bishop_attacks(sq("c3"), bb(&["d2"]));
+        assert!(attacks.contains(sq("d2")));
+        assert!(!attacks.contains(sq("e1")));
+    }
+}
