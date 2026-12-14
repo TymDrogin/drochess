@@ -14,18 +14,23 @@ Release `v0.1.0` is the engine as I first wrote it by hand.
 
 ## Status
 
-- **Game state**: bitboard board representation, castling rights, Zobrist hashing.
-- **FEN processor**: parses FEN strings into a game state.
-- **Display**: board and moves printed in the console.
-- **Move generation**: bitboard based, work in progress (precomputed attack tables;
-  castling is wired in, the other pieces are being finished).
-- **Not yet**: search, evaluation, UCI. See the roadmap.
+Release `v0.2.0` ("plays legal moves") speaks UCI, so it runs in any chess GUI
+(Cute Chess, Arena) or match tool, but it plays a random legal move.
+
+- **Position**: bitboards, castling rights, en passant, Zobrist hashing, FEN in and out.
+- **Move generation**: fully legal, checked with perft on the six standard
+  test positions (about 30 million positions per second).
+- **UCI**: `uci`, `isready`, `ucinewgame`, `position`, `go`, `stop`, `quit`,
+  `setoption` (option `Seed`).
+- **Debug commands**: `d` (show the board), `perft N`, `play [white|black]`
+  (a console game). See [docs/demos/M4.md](docs/demos/M4.md) for examples.
+- **Not yet**: search and evaluation. See the roadmap.
 
 ## Libraries
 
 - **thiserror**: easy errors.
-- **rand**: random numbers for the Zobrist keys.
-- **once_cell**: lazily initialised statics, used for lookup tables.
+- **fastrand**: random numbers (the random mover). The Zobrist keys are
+  computed at compile time by the engine itself.
 
 ## Getting started
 
@@ -51,8 +56,11 @@ Release `v0.1.0` is the engine as I first wrote it by hand.
 ### Running the engine
 
 ```sh
-cargo run
+cargo run --release
 ```
+
+Then type UCI commands, for example `position startpos moves e2e4`, `d`, `go`
+or `play`. In a GUI, add `target/release/drochess` as a UCI engine.
 
 ### Tests
 
@@ -60,7 +68,7 @@ cargo run
 cargo test
 ```
 
-Benchmarks are not yet implemented, however they are planned.
+Benchmarks (`bench`) are planned for milestone M5.
 
 ## Contributing
 
