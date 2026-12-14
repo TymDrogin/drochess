@@ -5,6 +5,7 @@ One row per milestone or search feature (decision D23), so progress is visible o
 | Version / change | Date | Speed (nodes/s, `bench`) | Strength (Elo vs previous) | Release binary | Peak memory | Notes |
 |---|---|---|---|---|---|---|
 | `v0.1.0` hand-written engine | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB | No search yet. Memory measured while running the demo in `main.rs`, since there is no `bench`. |
+| M1: restructure (no behaviour change) | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB | Code moved into `types`, `position` and `movegen`; `Bitboard` newtype. Same demo output and sizes as `v0.1.0`, so the newtype costs nothing. Memory measured on the demo, as above. |
 
 ## How each column is measured
 
