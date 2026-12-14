@@ -2,13 +2,13 @@ pub mod constants;
 pub mod masks;
 pub mod sliders;
 
-use crate::gamestate::{castling_rights::*, constants::*, Gamestate};
+use crate::position::{castling_rights::*, constants::*, Position};
 use crate::types::*;
 use constants::*;
 use masks::*;
 
 pub struct MoveGen<'a> {
-    game: &'a mut Gamestate,
+    game: &'a mut Position,
     moves: Vec<Move>,
 }
 
@@ -17,7 +17,7 @@ pub struct MoveGen<'a> {
 // There is a lot of functions here that are used for getting the moves. For the sake of differentiation,
 // any function that starts with get - gives you a pseudo legal moves, and, any that starts with generete - gives you legal moves.
 impl<'a> MoveGen<'a> {
-    pub fn new(game: &'a mut Gamestate) -> Self {
+    pub fn new(game: &'a mut Position) -> Self {
         Self {
             game,
             moves: Vec::new(),
@@ -139,7 +139,7 @@ impl<'a> MoveGen<'a> {
     }
 
     // This function relies on the castling rights of the game state.
-    // If gamestate is not properly updated, it will not check for it.
+    // If the position is not properly updated, it will not check for it.
     // It also does not check if the rook is even at the right square for castling.
     // It only checks if the squares between the king and rook are empty.
     fn generate_castling_moves(&mut self) {

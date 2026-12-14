@@ -1,15 +1,19 @@
 pub mod board;
 pub mod castling_rights;
 pub mod constants;
+mod display;
+mod fen;
 pub mod zobrist;
 
-use crate::gamestate::constants::PIECE_TYPES_NUM;
+pub use fen::{FenError, DEFAULT_FEN};
+
+use crate::position::constants::PIECE_TYPES_NUM;
 use crate::types::{Bitboard, PieceType, Side, Square};
 
 use self::{board::Board, castling_rights::CastlingRights, zobrist::*};
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Gamestate {
+pub struct Position {
     pub board: Board,
     pub side_to_move: Side,
     pub castling_rights: CastlingRights,
@@ -18,7 +22,7 @@ pub struct Gamestate {
     pub full_move_count: u8,
     pub zobrist_key: u64,
 }
-impl Gamestate {
+impl Position {
     pub fn new(
         board: Board,
         side_to_move: Side,

@@ -1,8 +1,7 @@
-use drochess::gamestate::Gamestate;
 use drochess::movegen::sliders::calculate_rook_attacks;
 use drochess::movegen::MoveGen;
+use drochess::position::Position;
 use drochess::types::{Bitboard, Square};
-use drochess::utils::fen::Fen;
 
 fn print_bitboard(bitboard: Bitboard) {
     for rank in (0..8).rev() {
@@ -19,7 +18,7 @@ fn print_bitboard(bitboard: Bitboard) {
 fn main() {
     let pawn_double_push_fen: &str = "rnbqkbnr/8/8/p6p/1ppp4/4ppp1/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     let castling_fen: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1";
-    let mut game: Gamestate = Fen(castling_fen.to_string()).process().unwrap();
+    let mut game: Position = Position::from_fen(castling_fen).unwrap();
     let moves = MoveGen::new(&mut game).generate_moves();
     print!("The total moves at this position is: {}", moves.len());
     println!();
