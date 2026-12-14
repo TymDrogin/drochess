@@ -134,7 +134,7 @@ crashes or clock losses; it beats the random mover every game. Release
 
 ## M7: Documentation → release **v0.4.0**
 
-Written once the code has settled and before the engine goes on Lichess (D28).
+Written once the code has settled and before the engine goes on Lichess (D29).
 
 1. **API docs**: `///` comments on every public type and function; `cargo doc`
    builds without warnings, and the `missing_docs` lint is switched on.

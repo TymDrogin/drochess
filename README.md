@@ -10,6 +10,7 @@ Every module does exactly what you would expect it to do.
 
 The plan for finishing the engine is in [docs/ROADMAP.md](docs/ROADMAP.md), and the
 design decisions behind it are in [docs/DECISIONS.md](docs/DECISIONS.md).
+How the engine works inside is explained in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Release `v0.1.0` is the engine as I first wrote it by hand.
 
 The API documentation is online at <https://tymdrogin.github.io/drochess/>,

@@ -32,7 +32,7 @@
 //! assert_eq!(perft(&start, 3), 8_902);
 //! ```
 //!
-//! The design choices behind all this (D1 to D28) are in `docs/DECISIONS.md`
+//! The design choices behind all this (D1 to D29) are in `docs/DECISIONS.md`
 //! in the repository.
 
 // Every public item must have a `///` description. CI runs clippy with
