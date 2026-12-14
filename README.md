@@ -18,9 +18,13 @@ rebuilt after every merge into `dev`.
 
 ## Status
 
-Release `v0.3.0` ("searches") speaks UCI, so it runs in any chess GUI
-(Cute Chess, Arena) or match tool, and it looks 4 half-moves ahead to pick
-its move.
+Release `v0.4.0` ("documented") is `v0.3.0`'s engine, fully documented. It
+speaks UCI, so it runs in any chess GUI (Cute Chess, Arena) or match tool,
+and it looks 4 half-moves ahead to pick its move.
+
+- **Documentation**: the [user guide](docs/USER_GUIDE.md) (building, GUIs,
+  every command and option), the [architecture guide](docs/ARCHITECTURE.md)
+  (how it works inside) and the [API docs](https://tymdrogin.github.io/drochess/).
 
 - **Position**: bitboards, castling rights, en passant, Zobrist hashing, FEN in and out.
 - **Move generation**: fully legal, checked with perft on the six standard
