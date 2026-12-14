@@ -84,7 +84,9 @@ committed first, so the history shows it red and then green.
 3. **`is_square_attacked` and legal castling**: not in check, not crossing an
    attacked square, rook present.
 4. **`make_move` (copy-make)** with an incremental Zobrist update, checked in
-   debug builds against a full recompute (D12).
+   debug builds against a full recompute (D12). The en passant square is set
+   only when an enemy pawn can capture onto it, as Stockfish does, so equal
+   positions get equal hashes.
 5. **`legal_moves` and perft**: the six standard positions; deep runs are
    `#[ignore]` (D11, D15, D22).
 

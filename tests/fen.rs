@@ -1,7 +1,7 @@
 //! FEN parsing through the public API.
 
 use drochess::position::Position;
-use drochess::types::Side;
+use drochess::types::{Side, Square};
 
 const EMPTY_KINGS: &str = "4k3/8/8/8/8/8/8/4K3";
 
@@ -98,4 +98,16 @@ fn en_passant_garbage_is_rejected() {
             "{bad:?} should be rejected"
         );
     }
+}
+
+#[test]
+fn en_passant_square_is_stored() {
+    let p = Position::from_fen(&format!("{TWO_PAWNS} b - e3 0 1")).unwrap();
+    assert_eq!(p.en_passant, Square::new_from_algebraic_notation("e3"));
+
+    let p = Position::from_fen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1").unwrap();
+    assert_eq!(p.en_passant, Square::new_from_algebraic_notation("d6"));
+
+    let p = Position::from_fen(&format!("{TWO_PAWNS} b - - 0 1")).unwrap();
+    assert_eq!(p.en_passant, None);
 }
