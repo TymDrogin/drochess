@@ -62,6 +62,16 @@ pub fn legal_moves(pos: &Position) -> Vec<Move> {
     moves
 }
 
+/// Whether the side to move's king is attacked. A board without a king
+/// (only possible from a hand-made FEN) is never in check.
+pub fn in_check(pos: &Position) -> bool {
+    let us = pos.side_to_move;
+    pos.board
+        .get_bitboard_of(PieceType::King, us)
+        .lsb()
+        .is_some_and(|king| is_square_attacked(pos, king, us.opposite()))
+}
+
 /// Occupancy masks every piece's generator needs, worked out once per call.
 struct Masks {
     /// Every occupied square.

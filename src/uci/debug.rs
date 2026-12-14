@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::time::Instant;
 
 use super::Uci;
-use crate::movegen::{attackers_to, is_square_attacked, legal_moves, perft_divide};
+use crate::movegen::{attackers_to, in_check, legal_moves, perft_divide};
 use crate::types::{PieceType, Side, Square};
 
 impl Uci {
@@ -77,10 +77,7 @@ impl Uci {
             if legal_moves(&self.position).is_empty() {
                 // No legal move: checkmate if in check, otherwise stalemate.
                 // Draws by the 50-move rule and repetition come with D20.
-                let in_check = self.king_square().is_some_and(|king| {
-                    is_square_attacked(&self.position, king, self.position.side_to_move.opposite())
-                });
-                if in_check {
+                if in_check(&self.position) {
                     let winner = match self.position.side_to_move.opposite() {
                         Side::White => "White",
                         Side::Black => "Black",
