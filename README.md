@@ -48,6 +48,13 @@ and it looks 4 half-moves ahead to pick its move.
 
 ## Getting started
 
+### Download (Windows)
+
+A ready-to-run `drochess.exe` is attached to each release from v1.0.0 on, and
+every build of `dev` offers one under "Artifacts" on its
+[Build run](https://github.com/TymDrogin/drochess/actions/workflows/build.yml?query=branch%3Adev).
+See the [user guide](docs/USER_GUIDE.md#1-downloading-or-building).
+
 ### Prerequisites
 
 - [Rust](https://www.rust-lang.org/tools/install)

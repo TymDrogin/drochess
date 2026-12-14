@@ -4,14 +4,32 @@ How to build Drochess, play against it, and use its commands. For how it works
 inside, see [ARCHITECTURE.md](ARCHITECTURE.md); for the code, the
 [API docs](https://tymdrogin.github.io/drochess/drochess/).
 
-1. [Building](#1-building)
+1. [Downloading or building](#1-downloading-or-building)
 2. [Running it](#2-running-it)
 3. [Using it in a chess GUI](#3-using-it-in-a-chess-gui)
 4. [UCI commands](#4-uci-commands)
 5. [Console commands](#5-console-commands)
 6. [Options](#6-options)
 
-## 1. Building
+## 1. Downloading or building
+
+### Download for Windows
+
+No Rust needed: GitHub builds a ready-to-run `drochess.exe` for you.
+
+- **A release:** open the [Releases](https://github.com/TymDrogin/drochess/releases)
+  page and download `drochess.exe` from the release's files (from v1.0.0 on).
+- **The latest code:** open the
+  [Build runs on `dev`](https://github.com/TymDrogin/drochess/actions/workflows/build.yml?query=branch%3Adev),
+  click the newest green run and download **drochess-windows** under
+  "Artifacts" (you must be signed in to GitHub). It is a zip holding
+  `drochess.exe`; such downloads are kept for 90 days.
+
+Windows may warn that the file comes from an unknown publisher, because it is
+not signed; choose "More info", then "Run anyway". Double-clicking it opens
+the console described in section 2; GUIs and lichess-bot start it themselves.
+
+### Build it yourself
 
 You need **Rust** (stable) and **git**.
 
