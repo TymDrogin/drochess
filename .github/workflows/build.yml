@@ -1,0 +1,59 @@
+# Builds a ready-to-run Windows program, drochess.exe, so the engine can be
+# used without installing Rust (roadmap M8).
+#
+# - Every pull request and every push to dev or main: the file is kept for
+#   90 days as a download on the run's page (Actions tab → the run →
+#   "Artifacts" → drochess-windows, a zip holding drochess.exe).
+# - A published GitHub release: the file is also attached to the release.
+name: Build
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Link Microsoft's C runtime into the program itself (as ripgrep's releases
+  # do), so it runs on any Windows PC, even one without the Visual C++
+  # Redistributable installed.
+  RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  windows:
+    name: Windows drochess.exe
+    runs-on: windows-latest
+    # Only a release run writes: it attaches the file to the release.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      # A quick check that the built program really runs: the speed test,
+      # then a short UCI session like the one a GUI or lichess-bot starts.
+      - name: Smoke test
+        shell: bash
+        run: |
+          target/release/drochess.exe bench
+          printf 'uci\nisready\nposition startpos moves e2e4\ngo wtime 60000 btime 60000\nquit\n' \
+            | target/release/drochess.exe | tee uci.txt
+          grep -q '^bestmove ' uci.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drochess-windows
+          path: target/release/drochess.exe
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" target/release/drochess.exe --clobber
