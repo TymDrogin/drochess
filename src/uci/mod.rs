@@ -8,6 +8,7 @@
 //! There is one thread for now. Once a search exists, it will run on its own
 //! thread so that `stop` can interrupt it, as in Stockfish.
 
+pub mod bench;
 pub mod command;
 mod debug;
 
@@ -107,6 +108,9 @@ impl Uci {
             Command::Display => self.display(out)?,
             Command::Perft(depth) => self.perft(depth, out)?,
             Command::Play(human) => self.start_game(human, out)?,
+            Command::Bench(depth) => {
+                bench::bench(depth.unwrap_or(bench::DEFAULT_BENCH_DEPTH), out)?;
+            }
         }
         out.flush()?;
         Ok(true)
