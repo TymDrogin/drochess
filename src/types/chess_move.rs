@@ -45,7 +45,9 @@ impl Move {
     }
     #[inline(always)]
     pub fn get_flags(&self) -> MoveFlags {
-        MoveFlags::from_u8(((self.0 >> FLAGS_OFFSET) & FLAGS_MASK) as u8)
+        // A Move is only built by `encode`, which takes a valid MoveFlags,
+        // so the stored flag is always one of the 14 used values.
+        MoveFlags::from_u8(self.get_flags_as_u8()).expect("Move holds a valid flag")
     }
 
     #[inline(always)]
@@ -116,8 +118,10 @@ pub enum MoveFlags {
     QueenPromoCapture = 0b1111,  // 15
 }
 impl MoveFlags {
-    pub fn from_u8(value: u8) -> Self {
-        match value {
+    /// Returns the flag for a 4-bit value, or `None` for the unused values
+    /// 6 and 7 and anything above 15.
+    pub fn from_u8(value: u8) -> Option<Self> {
+        Some(match value {
             0b0000 => MoveFlags::Quiet,
 
             0b0001 => MoveFlags::DoublePawnPush,
@@ -137,8 +141,8 @@ impl MoveFlags {
             0b1101 => MoveFlags::BishopPromoCapture,
             0b1110 => MoveFlags::RookPromoCapture,
             0b1111 => MoveFlags::QueenPromoCapture,
-            _ => unreachable!("Invalid move flag: {:#b}", value),
-        }
+            _ => return None,
+        })
     }
     pub fn get_promotion_piece(&self) -> Option<PieceType> {
         match &self {
@@ -214,5 +218,25 @@ impl fmt::Display for MoveFlags {
             MoveFlags::QueenPromoCapture => "Queen Promotion Capture",
         };
         write!(f, "{}", s)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unused_flags_do_not_panic() {
+        for value in [6u8, 7, 16, 255] {
+            assert_eq!(MoveFlags::from_u8(value), None, "flag {value}");
+        }
+    }
+
+    #[test]
+    fn used_flags_round_trip() {
+        for value in (0u8..16).filter(|v| *v != 6 && *v != 7) {
+            let flag = MoveFlags::from_u8(value).unwrap();
+            assert_eq!(flag as u8, value);
+        }
     }
 }

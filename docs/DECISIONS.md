@@ -66,4 +66,4 @@ rather than deleting it.
 
 | # | Decision | Why |
 |---|---|---|
-| D28 | **Complete documentation is written in a final milestone** (roadmap M8): API docs (`///` and `cargo doc`), an architecture guide and a user guide. The API docs are published to GitHub Pages. | The design is still changing until the engine plays; documenting it once it has settled avoids rewriting. Added 2026-12-14. |
+| D28 | **Complete documentation is written in its own milestone, before Lichess** (roadmap M7): API docs (`///` and `cargo doc`), an architecture guide and a user guide. The API docs are published to GitHub Pages. | The design is still changing until the engine plays; documenting it once it has settled avoids rewriting. Added 2026-12-14. Changed 2026-12-14: moved before Lichess (was the final milestone, M8) so the engine is fully documented before it plays in public. |

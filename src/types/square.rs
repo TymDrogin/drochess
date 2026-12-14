@@ -19,30 +19,15 @@ impl Square {
         let rank_file_as_index: u8 = (rank << 3) + file;
         Square(rank_file_as_index)
     }
+    /// Parses a square name such as `e4`. Returns `None` for anything else.
     pub fn new_from_algebraic_notation(coords: &str) -> Option<Square> {
-        let file = match coords.chars().nth(0).unwrap() {
-            'a' => 0,
-            'b' => 1,
-            'c' => 2,
-            'd' => 3,
-            'e' => 4,
-            'f' => 5,
-            'g' => 6,
-            'h' => 7,
-            _ => return None,
+        let &[file, rank] = coords.as_bytes() else {
+            return None;
         };
-        let rank = match coords.chars().nth(1).unwrap() {
-            '1' => 0,
-            '2' => 1,
-            '3' => 2,
-            '4' => 3,
-            '5' => 4,
-            '6' => 5,
-            '7' => 6,
-            '8' => 7,
-            _ => return None,
-        };
-        Some(Self::new_from_file_rank(file, rank))
+        if !(b'a'..=b'h').contains(&file) || !(b'1'..=b'8').contains(&rank) {
+            return None;
+        }
+        Some(Self::new_from_file_rank(file - b'a', rank - b'1'))
     }
     #[inline(always)]
     pub const fn get_index(&self) -> usize {
@@ -162,6 +147,14 @@ mod tests {
         );
         assert!(Square::new_from_algebraic_notation("i9").is_none());
         assert!(Square::new_from_algebraic_notation("a0").is_none());
+    }
+
+    #[test]
+    fn test_new_from_algebraic_notation_bad_input_is_none() {
+        for bad in ["", "e", "e33", "e3 ", "E3", "3e", "é3"] {
+            let result = panic::catch_unwind(|| Square::new_from_algebraic_notation(bad));
+            assert_eq!(result.ok(), Some(None), "{bad:?} should give None");
+        }
     }
 
     #[test]

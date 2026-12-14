@@ -111,3 +111,9 @@ fn en_passant_square_is_stored() {
     let p = Position::from_fen(&format!("{TWO_PAWNS} b - - 0 1")).unwrap();
     assert_eq!(p.en_passant, None);
 }
+
+#[test]
+fn full_move_counter_above_255() {
+    let p = Position::from_fen(&format!("{EMPTY_KINGS} w - - 0 300")).unwrap();
+    assert_eq!(u32::from(p.full_move_count), 300);
+}

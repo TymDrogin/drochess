@@ -20,7 +20,7 @@ pub struct Position {
     /// The square a pawn would capture onto en passant (D13).
     pub en_passant: Option<Square>,
     pub half_move_clock: u8,
-    pub full_move_count: u8,
+    pub full_move_count: u16,
     pub zobrist_key: u64,
 }
 impl Position {
@@ -30,7 +30,7 @@ impl Position {
         castling_rights: CastlingRights,
         en_passant: Option<Square>,
         half_move_clock: u8,
-        full_move_count: u8,
+        full_move_count: u16,
         zobrist_key: u64,
     ) -> Self {
         Self {
