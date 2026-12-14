@@ -14,22 +14,28 @@ Release `v0.1.0` is the engine as I first wrote it by hand.
 
 ## Status
 
-Release `v0.2.0` ("plays legal moves") speaks UCI, so it runs in any chess GUI
-(Cute Chess, Arena) or match tool, but it plays a random legal move.
+Release `v0.3.0` ("searches") speaks UCI, so it runs in any chess GUI
+(Cute Chess, Arena) or match tool, and it looks 4 half-moves ahead to pick
+its move.
 
 - **Position**: bitboards, castling rights, en passant, Zobrist hashing, FEN in and out.
 - **Move generation**: fully legal, checked with perft on the six standard
-  test positions (about 30 million positions per second).
+  test positions (about 40 million positions per second).
 - **UCI**: `uci`, `isready`, `ucinewgame`, `position`, `go`, `stop`, `quit`,
-  `setoption` (option `Seed`).
-- **Debug commands**: `d` (show the board), `perft N`, `play [white|black]`
-  (a console game). See [docs/demos/M4.md](docs/demos/M4.md) for examples.
-- **Not yet**: search and evaluation. See the roadmap.
+  `setoption` (options `Seed` and `AlphaBeta`).
+- **Search**: alpha-beta to a fixed depth (`go depth N`, 4 by default),
+  material evaluation, checkmate, stalemate, repetition and the 50-move rule.
+  See [docs/demos/M6.md](docs/demos/M6.md).
+- **Debug commands**: `d` (show the board), `perft N`, `bench [depth]`,
+  `play [white|black]` (a console game). See [docs/demos/M4.md](docs/demos/M4.md)
+  and [docs/demos/M5.md](docs/demos/M5.md) for examples.
+- **Not yet**: time management (the clock is ignored), quiescence search,
+  piece-square tables. See the roadmap.
 
 ## Libraries
 
 - **thiserror**: easy errors.
-- **fastrand**: random numbers (the random mover). The Zobrist keys are
+- **fastrand**: random numbers (choosing among equally good moves). The Zobrist keys are
   computed at compile time by the engine itself.
 
 ## Getting started

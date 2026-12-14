@@ -15,6 +15,7 @@ the code looks like. Notes on each row follow the tables.
 | M3: correct move generation | 2026-12-14 | 0 | 32 M | 0 | 404 KB (333 KB stripped) | 2.0 MB |
 | M4: UCI, `v0.2.0` | 2026-12-14 | 0 | 30 M | 0 (first UCI build) | 457 KB (378 KB stripped) | 2.1 MB |
 | M5: measuring | 2026-12-14 | 38.0 M (71,817,540 nodes) | 40 M | −16 ± 17 vs `v0.2.0` | 487 KB (403 KB stripped) | 2.1 MB |
+| M6: search, `v0.3.0` | 2026-12-14 | 11.4 M (43,653,997 nodes) | 40 M | won 200 of 200 vs `v0.2.0` | 494 KB (410 KB stripped) | 2.0 MB |
 
 ### Code
 
@@ -26,6 +27,7 @@ the code looks like. Notes on each row follow the tables.
 | M3: correct move generation | 5 | 1,782 | 1,085 | 100 | 96 (+6 ignored) | 24 | 10 | 0 | 6 | 7.8 s |
 | M4: UCI, `v0.2.0` | 3 | 2,013 | 1,414 | 103 | 128 (+6 ignored) | 0 | 9 | 0 | 7 | 8.8 s |
 | M5: measuring | 3 | 2,136 | 1,443 | 106 | 131 (+6 ignored) | 0 | 10 | 0 | 7 | 6.2 s |
+| M6: search, `v0.3.0` | 4 | 2,407 | 1,713 | 107 | 156 (+6 ignored) | 0 | 10 | 0 | 7 | 6.8 s |
 
 ### Notes
 
@@ -75,6 +77,25 @@ the code looks like. Notes on each row follow the tables.
   site is `bench` refusing a broken built-in position, an internal bug by
   definition. The 30 KB of extra binary is `bench`'s positions and the
   command-line argument handling.
+- **M6:** the engine searches. Material evaluation and negamax (M6.1),
+  alpha-beta pruning with an `AlphaBeta` option (M6.2) and draw detection
+  from the Zobrist history plus the 50-move rule (M6.4), at a fixed depth:
+  `go` searches 4 half-moves, `bench` 5. Time management, quiescence,
+  capture ordering and piece-square tables moved to after M8. Each step's
+  match: M6.1 vs `v0.2.0` +798 ± 340 (196 wins, 4 draws), M6.2 vs M6.1
+  +503 ± 104 (mostly from depth 4 instead of 3, which pruning made
+  affordable), M6.4 vs M6.2 +2 ± 38. Against `v0.2.0` this build won all
+  200 games, so its Elo can't be measured (a 100 % score is infinite on
+  the Elo scale). Done line (D1): 20 games against itself at 10 s + 0.1 s
+  with no illegal moves, crashes or time losses. `bench` now counts search
+  nodes at depth 5, so its speed can't be compared with M5's perft-based
+  number: 11.4 M nodes/s, lower because every node is played and
+  evaluated, and a cutoff throws away moves that were generated and
+  test-played for legality. The move-generation column is unchanged
+  (40 M, −1.8 % next to M5 on the same machine, within noise). The search
+  allocates almost nothing (a move list per node and the history), so peak
+  memory is still the 2.0 MB baseline. Release PR included in the PR
+  count.
 
 ## How each column is measured
 
