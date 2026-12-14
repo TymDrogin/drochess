@@ -35,6 +35,10 @@
 //! The design choices behind all this (D1 to D28) are in `docs/DECISIONS.md`
 //! in the repository.
 
+// Every public item must have a `///` description. CI runs clippy with
+// `-D warnings`, so a missing one fails the build.
+#![warn(missing_docs)]
+
 pub mod config;
 pub mod eval;
 pub mod movegen;

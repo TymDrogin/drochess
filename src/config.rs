@@ -34,7 +34,12 @@ pub enum OptionError {
     /// The engine has no option with this name.
     NoSuchOption(String),
     /// The option exists, but the value is missing or out of range.
-    InvalidValue { name: String, value: String },
+    InvalidValue {
+        /// The option's name, as sent.
+        name: String,
+        /// The rejected value, as sent.
+        value: String,
+    },
 }
 
 impl EngineConfig {

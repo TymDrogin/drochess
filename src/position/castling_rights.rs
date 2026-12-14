@@ -7,9 +7,12 @@ const WHITE_QUEENSIDE: u8 = 0b0010;
 const BLACK_KINGSIDE: u8 = 0b0100;
 const BLACK_QUEENSIDE: u8 = 0b1000;
 
+/// Which way to castle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CastlingSide {
+    /// Towards the h-file (`O-O`).
     Kingside,
+    /// Towards the a-file (`O-O-O`).
     Queenside,
 }
 
@@ -18,10 +21,13 @@ pub enum CastlingSide {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CastlingRights(u8);
 impl CastlingRights {
+    /// No castling rights at all.
     pub const NONE: CastlingRights = CastlingRights(0);
+    /// All four rights, as at the start of a game.
     pub const ALL: CastlingRights =
         CastlingRights(WHITE_KINGSIDE | WHITE_QUEENSIDE | BLACK_KINGSIDE | BLACK_QUEENSIDE);
 
+    /// No rights; the same as [`CastlingRights::NONE`].
     #[inline(always)]
     pub fn new() -> Self {
         Self::NONE
@@ -42,36 +48,44 @@ impl CastlingRights {
         Self::flag(side, CastlingSide::Kingside) | Self::flag(side, CastlingSide::Queenside)
     }
 
+    /// True when `side` may still castle on `castling_side`.
     #[inline(always)]
     pub fn has(&self, side: Side, castling_side: CastlingSide) -> bool {
         self.0 & Self::flag(side, castling_side) != 0
     }
+    /// True when `side` may still castle on at least one side.
     #[inline(always)]
     pub fn can_castle(&self, side: Side) -> bool {
         self.0 & Self::side_flags(side) != 0
     }
+    /// True when `side` may still castle king's side.
     #[inline(always)]
     pub fn can_castle_kingside(&self, side: Side) -> bool {
         self.has(side, CastlingSide::Kingside)
     }
+    /// True when `side` may still castle queen's side.
     #[inline(always)]
     pub fn can_castle_queenside(&self, side: Side) -> bool {
         self.has(side, CastlingSide::Queenside)
     }
 
+    /// Grants one right (used when reading a FEN).
     #[inline(always)]
     pub fn add(&mut self, side: Side, castling_side: CastlingSide) {
         self.0 |= Self::flag(side, castling_side);
     }
+    /// Takes away one right.
     #[inline(always)]
     pub fn remove(&mut self, side: Side, castling_side: CastlingSide) {
         self.0 &= !Self::flag(side, castling_side);
     }
+    /// Takes away both of a side's rights.
     #[inline(always)]
     pub fn remove_side(&mut self, side: Side) {
         self.0 &= !Self::side_flags(side);
     }
 
+    /// The four flag bits as a number 0 to 15 (the Zobrist index).
     #[inline(always)]
     pub fn as_u8(&self) -> u8 {
         self.0

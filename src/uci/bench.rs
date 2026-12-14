@@ -83,11 +83,16 @@ const POSITIONS: [&str; 49] = [
 /// The totals of one `bench` run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BenchResult {
+    /// Positions visited, summed over all bench positions. This number is
+    /// the same on every machine, so it shows whether the search changed.
     pub nodes: u64,
+    /// Time taken, summed over all bench positions.
     pub time: Duration,
 }
 
 impl BenchResult {
+    /// Speed: nodes divided by seconds (the time is floored to avoid a
+    /// division by zero).
     pub fn nodes_per_second(&self) -> u64 {
         (self.nodes as f64 / self.time.as_secs_f64().max(1e-9)) as u64
     }
