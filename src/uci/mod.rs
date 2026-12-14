@@ -29,12 +29,15 @@ const ENGINE_AUTHOR: &str = "Tym Drogin";
 /// The search depth of a `go` without `depth`, and of the engine's moves in
 /// `play`. With alpha-beta, depth 4 takes at most about 50 ms on the bench
 /// positions, quick enough for fast games; depth 5 can take half a second.
-/// Time management replaces it in M6.3.
+/// Time management is planned for after M8 (roadmap).
 pub const DEFAULT_GO_DEPTH: u8 = 4;
 
 /// What the engine remembers between commands.
 pub struct Uci {
     pub position: Position,
+    /// The Zobrist keys of the game's positions before `position`, oldest
+    /// first, so the search can see repetitions (D20).
+    pub history: Vec<u64>,
     pub config: EngineConfig,
     /// Source of the random moves, seeded from `config.seed`.
     pub rng: fastrand::Rng,
@@ -46,6 +49,7 @@ impl Default for Uci {
     fn default() -> Self {
         Self {
             position: start_position(),
+            history: Vec::new(),
             config: EngineConfig::default(),
             rng: new_rng(0),
             game: None,
@@ -82,13 +86,15 @@ impl Uci {
             Command::IsReady => writeln!(out, "readyok")?,
             Command::UciNewGame => {
                 self.position = start_position();
+                self.history.clear();
                 self.game = None;
                 // With a fixed seed, every game replays the same moves.
                 self.rng = new_rng(self.config.seed);
             }
             Command::Position { start, moves } => match set_up(&start, &moves) {
-                Ok(position) => {
+                Ok((position, history)) => {
                     self.position = position;
+                    self.history = history;
                     self.game = None;
                 }
                 Err(message) => writeln!(out, "info string {message}")?,
@@ -107,7 +113,13 @@ impl Uci {
             Command::Go { depth } => {
                 let depth = depth.unwrap_or(DEFAULT_GO_DEPTH).max(1);
                 let start = Instant::now();
-                let result = search(&self.position, depth, &self.config, &mut self.rng);
+                let result = search(
+                    &self.position,
+                    &self.history,
+                    depth,
+                    &self.config,
+                    &mut self.rng,
+                );
                 writeln!(out, "{}", info_line(depth, &result, start.elapsed()))?;
                 // The null move `0000` when there is no legal move.
                 let best = result.best_move.map_or("0000".to_string(), |m| m.to_uci());
@@ -135,6 +147,7 @@ impl Uci {
     fn choose_move(&mut self) -> Option<Move> {
         search(
             &self.position,
+            &self.history,
             DEFAULT_GO_DEPTH,
             &self.config,
             &mut self.rng,
@@ -192,9 +205,11 @@ fn start_position() -> Position {
     Position::from_fen(DEFAULT_FEN).expect("DEFAULT_FEN is valid")
 }
 
-/// Builds the position for a `position` command. All or nothing: on an
-/// error the caller keeps the old position.
-fn set_up(start: &StartingPosition, moves: &[String]) -> Result<Position, String> {
+/// Builds the position for a `position` command, with the keys of the
+/// positions before it. All or nothing: on an error the caller keeps the old
+/// position.
+fn set_up(start: &StartingPosition, moves: &[String]) -> Result<(Position, Vec<u64>), String> {
+    let mut history = Vec::with_capacity(moves.len());
     let mut position = match start {
         StartingPosition::StartPos => start_position(),
         StartingPosition::Fen(fen) => {
@@ -216,9 +231,10 @@ fn set_up(start: &StartingPosition, moves: &[String]) -> Result<Position, String
             .into_iter()
             .find(|m| m.to_uci() == *text)
             .ok_or_else(|| format!("Illegal move: {text}"))?;
+        history.push(position.zobrist_key);
         position = position.make_move(m);
     }
-    Ok(position)
+    Ok((position, history))
 }
 
 #[cfg(test)]

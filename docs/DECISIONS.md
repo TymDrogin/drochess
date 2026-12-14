@@ -41,8 +41,8 @@ rather than deleting it.
 |---|---|---|
 | D16 | **Configuration is an `EngineConfig` struct** with `Default`, set in code and through UCI `setoption`. | Switch configurations fast, including from GUIs, lichess-bot and match tools, without recompiling. |
 | D17 | **One standard-input loop** speaking UCI, plus the debug commands `d` (display the board), `perft N`, `bench` and `play` (a console game against the engine). | The standard engine convention, with one code path. |
-| D18 | **Search features arrive one at a time**, each measured: negamax → alpha-beta → iterative deepening with time management → quiescence → MVV-LVA capture ordering. Each is a `setoption` toggle where it makes sense. | See what each feature is worth in strength and speed. |
-| D19 | **Evaluation is material plus piece-square tables.** Tapered (middlegame/endgame) tables are a later `EvalKind` option. | Material-only play is aimless. |
+| D18 | **Search features arrive one at a time**, each measured: negamax → alpha-beta → iterative deepening with time management → quiescence → MVV-LVA capture ordering. Each is a `setoption` toggle where it makes sense. | See what each feature is worth in strength and speed. Changed 2026-12-14: M6 stops after alpha-beta and draw detection, with a fixed search depth; the rest (and piece-square tables, D19) comes after M8, so the search stays simple until the engine is documented and on Lichess. |
+| D19 | **Evaluation is material plus piece-square tables.** Tapered (middlegame/endgame) tables are a later `EvalKind` option. | Material-only play is aimless. Changed 2026-12-14: material only until after M8 (see D18). |
 | D20 | **Draws: threefold repetition (via a history of Zobrist hashes) and the 50-move rule** are scored as 0. | Needed for honest play; depends on independent Zobrist keys. |
 | D28 | **Random numbers at run time come from the `fastrand` crate** (seedable, no dependencies of its own); the `Seed` option replays them. Zobrist keys keep their own compile-time xorshift (as in Stockfish), since no crate runs at compile time. Added 2026-12-14. | Don't reinvent a generator many features will need; `rand` would add six crates. |
 

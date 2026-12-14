@@ -120,13 +120,13 @@ recorded in `docs/PROGRESS.md` (D18).
 
 1. Material evaluation and negamax at a fixed depth.
 2. Alpha-beta pruning.
-3. Iterative deepening with time management (`wtime`, `btime`, `winc`,
-   `binc`, `movestogo`, `movetime`).
-4. Draw detection: repetition from the Zobrist history, and the 50-move
+3. Draw detection: repetition from the Zobrist history, and the 50-move
    rule (D20).
-5. Quiescence search.
-6. Capture ordering by MVV-LVA.
-7. Piece-square-table evaluation (D19).
+
+The search stays at a fixed depth (`go` searches 4 half-moves, about 50 ms
+a move). Changed 2026-12-14: time management, quiescence search, MVV-LVA
+capture ordering and piece-square tables moved to "After M8" below, to keep
+the search simple until the engine is documented and on Lichess.
 
 **Done line (D1):** a 20-game match against itself with no illegal moves,
 crashes or clock losses; it beats the random mover every game. Release
@@ -157,6 +157,18 @@ Written once the code has settled and before the engine goes on Lichess (D28).
    token (done by the author), install lichess-bot, and configure it with our
    engine.
 2. Play a few casual games; fix whatever turns up.
+
+## After M8
+
+Search and evaluation features taken out of M6 (2026-12-14), in this order:
+
+1. Iterative deepening with time management (`wtime`, `btime`, `winc`,
+   `binc`, `movestogo`, `movetime`), trying the previous depth's best move
+   first; the search on its own thread so `stop` and `isready` answer
+   while it thinks.
+2. Quiescence search.
+3. Capture ordering by MVV-LVA.
+4. Piece-square-table evaluation (D19).
 
 ## Later (not scheduled)
 
