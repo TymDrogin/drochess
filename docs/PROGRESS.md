@@ -7,13 +7,15 @@ the code looks like. Notes on each row follow the tables.
 
 ### Engine
 
-| Version / change | Date | Speed (nodes/s, `bench`) | Strength (Elo vs previous) | Release binary | Peak memory |
-|---|---|---|---|---|---|
-| `v0.1.0` hand-written engine | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB |
-| M1: restructure | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB |
-| M2: correct position | 2026-12-14 | 0 | 0 | 391 KB (320 KB stripped) | 2.0 MB |
-| M3: correct move generation | 2026-12-14 | 0 (perft: 32 M/s) | 0 | 404 KB (333 KB stripped) | 2.0 MB |
-| M4: UCI, `v0.2.0` | 2026-12-14 | 0 (perft: 30 M/s) | 0 (first UCI build) | 457 KB (378 KB stripped) | 2.1 MB |
+| Version / change | Date | Speed (nodes/s, `bench`) | Move generation (nodes/s, `perft 6`) | Strength (Elo vs previous) | Release binary | Peak memory |
+|---|---|---|---|---|---|---|
+| `v0.1.0` hand-written engine | 2026-12-14 | 0 | – | 0 | 432 KB (352 KB stripped) | 2.0 MB |
+| M1: restructure | 2026-12-14 | 0 | – | 0 | 432 KB (352 KB stripped) | 2.0 MB |
+| M2: correct position | 2026-12-14 | 0 | – | 0 | 391 KB (320 KB stripped) | 2.0 MB |
+| M3: correct move generation | 2026-12-14 | 0 | 32 M | 0 | 404 KB (333 KB stripped) | 2.0 MB |
+| M4: UCI, `v0.2.0` | 2026-12-14 | 0 | 30 M | 0 (first UCI build) | 457 KB (378 KB stripped) | 2.1 MB |
+| M5: measuring | 2026-12-14 | 38.0 M (71,817,540 nodes) | 40 M | −16 ± 17 vs `v0.2.0` | 487 KB (403 KB stripped) | 2.1 MB |
+| M6: search, `v0.3.0` | 2026-12-14 | 11.4 M (43,653,997 nodes) | 40 M | won 200 of 200 vs `v0.2.0` | 494 KB (410 KB stripped) | 2.0 MB |
 
 ### Code
 
@@ -24,6 +26,8 @@ the code looks like. Notes on each row follow the tables.
 | M2: correct position | 6 | 1,603 | 467 | 88 | 40 | 35 | 22 | 3 | 6 | 7.1 s |
 | M3: correct move generation | 5 | 1,782 | 1,085 | 100 | 96 (+6 ignored) | 24 | 10 | 0 | 6 | 7.8 s |
 | M4: UCI, `v0.2.0` | 3 | 2,013 | 1,414 | 103 | 128 (+6 ignored) | 0 | 9 | 0 | 7 | 8.8 s |
+| M5: measuring | 3 | 2,136 | 1,443 | 106 | 131 (+6 ignored) | 0 | 10 | 0 | 7 | 6.2 s |
+| M6: search, `v0.3.0` | 4 | 2,407 | 1,713 | 107 | 156 (+6 ignored) | 0 | 10 | 0 | 7 | 6.8 s |
 
 ### Notes
 
@@ -61,15 +65,63 @@ the code looks like. Notes on each row follow the tables.
   draws by material, the 50-move rule or repetition. Speed is perft for depths
   1 to 6 again (4.2 s), the same as M3 within run-to-run noise. Peak memory
   is a UCI session with `go`, `perft 5` and a `play` move.
+- **M5:** the first row measured by `scripts/measure.py`. New: `bench`
+  (Stockfish's 49 standard positions, counted with perft at depth 4 until
+  the search exists), `scripts/match.py` (fastchess matches between any two
+  builds) and a 500-opening book. Speed is `bench` for the first time, so it
+  can't be compared with the perft numbers above. This session's machine is
+  also faster: `v0.2.0` and this build both run start-position `perft 6` at
+  40 M nodes/s here, against 30 M/s in the M4 session, and the release
+  build took 6.2 s instead of 8.8 s. Strength −16 ± 17 is 0 within its
+  margin, as expected: both builds play random moves. The one new panic
+  site is `bench` refusing a broken built-in position, an internal bug by
+  definition. The 30 KB of extra binary is `bench`'s positions and the
+  command-line argument handling.
+- **M6:** the engine searches. Material evaluation and negamax (M6.1),
+  alpha-beta pruning with an `AlphaBeta` option (M6.2) and draw detection
+  from the Zobrist history plus the 50-move rule (M6.4), at a fixed depth:
+  `go` searches 4 half-moves, `bench` 5. Time management, quiescence,
+  capture ordering and piece-square tables moved to after M8. Each step's
+  match: M6.1 vs `v0.2.0` +798 ± 340 (196 wins, 4 draws), M6.2 vs M6.1
+  +503 ± 104 (mostly from depth 4 instead of 3, which pruning made
+  affordable), M6.4 vs M6.2 +2 ± 38. Against `v0.2.0` this build won all
+  200 games, so its Elo can't be measured (a 100 % score is infinite on
+  the Elo scale). Done line (D1): 20 games against itself at 10 s + 0.1 s
+  with no illegal moves, crashes or time losses. `bench` now counts search
+  nodes at depth 5, so its speed can't be compared with M5's perft-based
+  number: 11.4 M nodes/s, lower because every node is played and
+  evaluated, and a cutoff throws away moves that were generated and
+  test-played for legality. The move-generation column is unchanged
+  (40 M, −1.8 % next to M5 on the same machine, within noise). The search
+  allocates almost nothing (a move list per node and the history), so peak
+  memory is still the 2.0 MB baseline. Release PR included in the PR
+  count.
 
 ## How each column is measured
 
+`python3 scripts/measure.py "<row label>" --elo` measures every column below
+and prints both rows; `--write` adds them to the tables. Run it once the
+milestone's last pull request is merged, so the PR count includes it.
+
 - **Speed:** `bench` (roadmap M5) searches a fixed set of positions to a fixed
   depth and reports nodes per second. The total node count is noted too: it
-  only changes when search behaviour changes.
-- **Strength:** a fastchess match of the new build against the previous row's
-  build, for example 100–200 games at 10 s + 0.1 s from a small opening book.
-  Reported as Elo ± error margin.
+  only changes when search behaviour changes. Best of three runs. Speeds
+  from different machines don't compare, so `measure.py` also benches the
+  previous row's build on the same machine and prints the change.
+- **Move generation:** raw move-generation speed, apart from the search:
+  start-position `perft 6` (119,060,324 leaves) in the UCI loop, best of
+  three runs, nodes per second as `perft` prints them. Perft counts the last
+  half-move without playing it and evaluates nothing, so this is always
+  faster than `bench`; when it stays flat while `bench` drops, the search
+  costs more per node, not the move generator. `v0.1.0` to M2 couldn't
+  generate every move, hence "–". The M3 and M4 values are depths 1 to 6
+  added together (124 M nodes), nearly the same workload; M5's was measured
+  next to `v0.2.0`, which ran at the same 40 M/s on that machine.
+- **Strength:** `scripts/match.py --old <previous row's tag>`: a fastchess
+  match of the new build against the previous row's build, 200 games at
+  10 s + 0.1 s from `books/noob_3moves_500.epd` (500 balanced three-move
+  openings sampled from Stockfish's `noob_3moves` book), each opening played
+  once with each colour. Reported as Elo ± error margin (95%).
 - **Release binary:** size of `target/release/drochess` from `cargo build --release`,
   as built and after `strip`.
 - **Peak memory:** maximum resident set size (RSS) of the engine process, read
@@ -120,11 +172,9 @@ the code looks like. Notes on each row follow the tables.
   search or transposition table yet, so the engine itself adds nothing
   measurable. Expect this to grow at M6, when a search runs, and later with
   a transposition table, whose size is set as an option.
-- **Speed:** still 0, because there is no `bench` until M5. Until then the
-  Engine table shows perft speed: leaf positions counted per second for the
-  start position at depths 1 to 6 (124 M nodes in 3.9 s), one thread,
-  release build. Perft counts the last ply without playing it ("bulk
-  counting"), so search will visit fewer nodes per second. What we expect
+- **Speed:** 0 before M5, which added `bench`; the move-generation column
+  shows perft speed from M3 on. Perft counts the last ply without playing
+  it ("bulk counting"), so search visits fewer nodes per second. What we expect
   to matter once `bench` runs, in rough order:
   - the legality check (D11): every pseudo-legal move is played on a copy
     just to see whether the king is left in check; fully legal generation

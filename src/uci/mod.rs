@@ -8,14 +8,17 @@
 //! There is one thread for now. Once a search exists, it will run on its own
 //! thread so that `stop` can interrupt it, as in Stockfish.
 
+pub mod bench;
 pub mod command;
 mod debug;
 
 use std::io::{self, BufRead, Write};
+use std::time::{Duration, Instant};
 
 use crate::config::{EngineConfig, OptionError};
 use crate::movegen::legal_moves;
 use crate::position::{Position, DEFAULT_FEN};
+use crate::search::{mate_in, search, SearchResult};
 use crate::types::{Move, Side};
 
 pub use command::{parse, Command, StartingPosition};
@@ -23,9 +26,18 @@ pub use command::{parse, Command, StartingPosition};
 const ENGINE_NAME: &str = "drochess";
 const ENGINE_AUTHOR: &str = "Tym Drogin";
 
+/// The search depth of a `go` without `depth`, and of the engine's moves in
+/// `play`. With alpha-beta, depth 4 takes at most about 50 ms on the bench
+/// positions, quick enough for fast games; depth 5 can take half a second.
+/// Time management is planned for after M8 (roadmap).
+pub const DEFAULT_GO_DEPTH: u8 = 4;
+
 /// What the engine remembers between commands.
 pub struct Uci {
     pub position: Position,
+    /// The Zobrist keys of the game's positions before `position`, oldest
+    /// first, so the search can see repetitions (D20).
+    pub history: Vec<u64>,
     pub config: EngineConfig,
     /// Source of the random moves, seeded from `config.seed`.
     pub rng: fastrand::Rng,
@@ -37,6 +49,7 @@ impl Default for Uci {
     fn default() -> Self {
         Self {
             position: start_position(),
+            history: Vec::new(),
             config: EngineConfig::default(),
             rng: new_rng(0),
             game: None,
@@ -73,13 +86,15 @@ impl Uci {
             Command::IsReady => writeln!(out, "readyok")?,
             Command::UciNewGame => {
                 self.position = start_position();
+                self.history.clear();
                 self.game = None;
                 // With a fixed seed, every game replays the same moves.
                 self.rng = new_rng(self.config.seed);
             }
             Command::Position { start, moves } => match set_up(&start, &moves) {
-                Ok(position) => {
+                Ok((position, history)) => {
                     self.position = position;
+                    self.history = history;
                     self.game = None;
                 }
                 Err(message) => writeln!(out, "info string {message}")?,
@@ -95,11 +110,19 @@ impl Uci {
                     }
                 }
             }
-            Command::Go => {
+            Command::Go { depth } => {
+                let depth = depth.unwrap_or(DEFAULT_GO_DEPTH).max(1);
+                let start = Instant::now();
+                let result = search(
+                    &self.position,
+                    &self.history,
+                    depth,
+                    &self.config,
+                    &mut self.rng,
+                );
+                writeln!(out, "{}", info_line(depth, &result, start.elapsed()))?;
                 // The null move `0000` when there is no legal move.
-                let best = self
-                    .choose_move()
-                    .map_or("0000".to_string(), |m| m.to_uci());
+                let best = result.best_move.map_or("0000".to_string(), |m| m.to_uci());
                 writeln!(out, "bestmove {best}")?;
             }
             Command::Stop => {}
@@ -107,21 +130,52 @@ impl Uci {
             Command::Display => self.display(out)?,
             Command::Perft(depth) => self.perft(depth, out)?,
             Command::Play(human) => self.start_game(human, out)?,
+            Command::Bench(depth) => {
+                bench::bench(
+                    depth.unwrap_or(bench::DEFAULT_BENCH_DEPTH),
+                    &self.config,
+                    out,
+                )?;
+            }
         }
         out.flush()?;
         Ok(true)
     }
 
-    /// The engine's move in the current position, used by `go` and `play`:
-    /// for now a legal move picked uniformly at random, or `None` when
-    /// there is none. The search replaces it in a later milestone.
+    /// The engine's move in `play` games: a search at the default depth,
+    /// or `None` when there is no legal move.
     fn choose_move(&mut self) -> Option<Move> {
-        let moves = legal_moves(&self.position);
-        if moves.is_empty() {
-            return None;
-        }
-        Some(moves[self.rng.usize(..moves.len())])
+        search(
+            &self.position,
+            &self.history,
+            DEFAULT_GO_DEPTH,
+            &self.config,
+            &mut self.rng,
+        )
+        .best_move
     }
+}
+
+/// The UCI `info` line a GUI shows while the engine thinks: depth, score,
+/// nodes, time in milliseconds, nodes per second and the move it plans.
+/// Mates are reported in moves (`score mate 2`, or `-2` when being mated);
+/// other scores in centipawns. With no legal move the depth is 0, as in
+/// Stockfish.
+fn info_line(depth: u8, result: &SearchResult, time: Duration) -> String {
+    let score = match mate_in(result.score) {
+        Some(moves) => format!("mate {moves}"),
+        None => format!("cp {}", result.score),
+    };
+    let Some(best) = result.best_move else {
+        return format!("info depth 0 score {score}");
+    };
+    let nps = (result.nodes as f64 / time.as_secs_f64().max(1e-9)) as u64;
+    format!(
+        "info depth {depth} score {score} nodes {} time {} nps {nps} pv {}",
+        result.nodes,
+        time.as_millis(),
+        best.to_uci()
+    )
 }
 
 /// Reads UCI commands from standard input until `quit` or end of input.
@@ -151,9 +205,11 @@ fn start_position() -> Position {
     Position::from_fen(DEFAULT_FEN).expect("DEFAULT_FEN is valid")
 }
 
-/// Builds the position for a `position` command. All or nothing: on an
-/// error the caller keeps the old position.
-fn set_up(start: &StartingPosition, moves: &[String]) -> Result<Position, String> {
+/// Builds the position for a `position` command, with the keys of the
+/// positions before it. All or nothing: on an error the caller keeps the old
+/// position.
+fn set_up(start: &StartingPosition, moves: &[String]) -> Result<(Position, Vec<u64>), String> {
+    let mut history = Vec::with_capacity(moves.len());
     let mut position = match start {
         StartingPosition::StartPos => start_position(),
         StartingPosition::Fen(fen) => {
@@ -175,9 +231,10 @@ fn set_up(start: &StartingPosition, moves: &[String]) -> Result<Position, String
             .into_iter()
             .find(|m| m.to_uci() == *text)
             .ok_or_else(|| format!("Illegal move: {text}"))?;
+        history.push(position.zobrist_key);
         position = position.make_move(m);
     }
-    Ok(position)
+    Ok((position, history))
 }
 
 #[cfg(test)]
@@ -209,6 +266,7 @@ mod tests {
             lines[2..],
             [
                 "option name Seed type spin default 0 min 0 max 2147483647",
+                "option name AlphaBeta type check default true",
                 "uciok",
                 "readyok"
             ]
@@ -275,7 +333,12 @@ mod tests {
     #[test]
     fn go_plays_a_legal_move() {
         let (uci, out) = run_lines(&["position startpos", "go depth 1"]);
-        let best = out.trim().strip_prefix("bestmove ").unwrap();
+        let best = out
+            .lines()
+            .last()
+            .unwrap()
+            .strip_prefix("bestmove ")
+            .unwrap();
         assert!(legal_moves(&uci.position)
             .iter()
             .any(|m| m.to_uci() == best));
@@ -285,7 +348,28 @@ mod tests {
     fn go_without_legal_moves_sends_the_null_move() {
         // Fool's mate: White is checkmated.
         let (_, out) = run_lines(&["position startpos moves f2f3 e7e5 g2g4 d8h4", "go"]);
-        assert_eq!(out, "bestmove 0000\n");
+        assert_eq!(out, "info depth 0 score mate 0\nbestmove 0000\n");
+    }
+
+    #[test]
+    fn go_reports_depth_score_and_nodes() {
+        let (_, out) = run_lines(&[
+            "position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1",
+            "go depth 2",
+        ]);
+        let info = out.lines().next().unwrap();
+        assert!(
+            info.starts_with("info depth 2 score mate 1 nodes "),
+            "{info}"
+        );
+        assert!(info.ends_with(" pv a1a8"), "{info}");
+        assert_eq!(out.lines().nth(1), Some("bestmove a1a8"));
+    }
+
+    #[test]
+    fn go_takes_a_hanging_queen() {
+        let (_, out) = run_lines(&["position fen 4k3/8/8/3q4/8/8/8/3RK3 w - - 0 1", "go"]);
+        assert!(out.ends_with("bestmove d1d5\n"), "{out}");
     }
 
     #[test]
@@ -294,10 +378,11 @@ mod tests {
         assert_eq!(out, "");
     }
 
-    /// Bestmoves from many `go`s in the start position.
+    /// Bestmoves from many `go`s in the start position, where every move
+    /// scores 0 at depth 1, so each `go` picks one of the 20 at random.
     fn bestmoves(lines: &[&str], gos: usize) -> Vec<String> {
         let mut all: Vec<&str> = lines.to_vec();
-        all.extend(std::iter::repeat_n("go", gos));
+        all.extend(std::iter::repeat_n("go depth 1", gos));
         let (_, out) = run_lines(&all);
         out.lines()
             .filter_map(|l| l.strip_prefix("bestmove "))
@@ -306,7 +391,7 @@ mod tests {
     }
 
     #[test]
-    fn go_picks_random_legal_moves() {
+    fn go_picks_randomly_among_equal_moves() {
         let moves = bestmoves(&[], 200);
         let legal: Vec<String> = legal_moves(&start_position())
             .iter()
@@ -327,7 +412,10 @@ mod tests {
         let again = bestmoves(&["setoption name Seed value 42"], 10);
         assert_eq!(first, again);
         // ucinewgame restarts the sequence from the seed.
-        let after_new_game = bestmoves(&["setoption name Seed value 42", "go", "ucinewgame"], 10);
+        let after_new_game = bestmoves(
+            &["setoption name Seed value 42", "go depth 1", "ucinewgame"],
+            10,
+        );
         assert_eq!(after_new_game[1..], first[..]);
     }
 

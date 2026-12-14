@@ -7,12 +7,25 @@ pub const MAX_SEED: u64 = i32::MAX as u64;
 
 /// Every setting the engine reads. `Default` is the configuration a GUI
 /// gets before it sends any `setoption`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineConfig {
     /// Seed for the random number generator. 0 (the default) means a new
     /// random seed every run; any other value replays the same choices,
     /// which helps to reproduce a game while chasing a bug.
     pub seed: u64,
+    /// Alpha-beta pruning in the search (on by default). Turning it off
+    /// gives plain negamax: the same moves and scores, many more nodes.
+    /// It exists to measure what pruning is worth.
+    pub alpha_beta: bool,
+}
+
+impl Default for EngineConfig {
+    fn default() -> Self {
+        Self {
+            seed: 0,
+            alpha_beta: true,
+        }
+    }
 }
 
 /// Why `setoption` could not change a setting.
@@ -27,9 +40,10 @@ pub enum OptionError {
 impl EngineConfig {
     /// The `option` lines that `uci` prints, one per setting.
     pub fn uci_options() -> Vec<String> {
-        vec![format!(
-            "option name Seed type spin default 0 min 0 max {MAX_SEED}"
-        )]
+        vec![
+            format!("option name Seed type spin default 0 min 0 max {MAX_SEED}"),
+            "option name AlphaBeta type check default true".to_string(),
+        ]
     }
 
     /// Sets the option `name` to `value`, as sent by
@@ -49,8 +63,21 @@ impl EngineConfig {
                 self.seed = seed;
                 Ok(())
             }
+            "alphabeta" => {
+                self.alpha_beta = parse_check(value).ok_or_else(invalid)?;
+                Ok(())
+            }
             _ => Err(OptionError::NoSuchOption(name.to_string())),
         }
+    }
+}
+
+/// The value of a UCI `check` option: `true` or `false`.
+fn parse_check(value: Option<&str>) -> Option<bool> {
+    match value? {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
     }
 }
 
@@ -84,5 +111,18 @@ mod tests {
             ));
         }
         assert_eq!(config.seed, 0);
+    }
+
+    #[test]
+    fn alpha_beta_is_on_by_default_and_can_be_switched_off() {
+        let mut config = EngineConfig::default();
+        assert!(config.alpha_beta);
+        assert_eq!(config.set_option("AlphaBeta", Some("false")), Ok(()));
+        assert!(!config.alpha_beta);
+        assert!(matches!(
+            config.set_option("AlphaBeta", Some("no")),
+            Err(OptionError::InvalidValue { .. })
+        ));
+        assert!(!config.alpha_beta);
     }
 }

@@ -28,8 +28,11 @@ pub enum Command {
         name: String,
         value: Option<String>,
     },
-    /// `go` with its arguments, which are read once there is a search.
-    Go,
+    /// `go [depth N]`. The clock arguments (`wtime`, `movetime` and the
+    /// rest) are ignored: the search runs to a fixed depth (roadmap, "After M8").
+    Go {
+        depth: Option<u8>,
+    },
     Stop,
     Quit,
     /// Debug: `d` shows the board, its FEN, hash and the pieces giving check.
@@ -37,6 +40,8 @@ pub enum Command {
     /// Debug: `perft N`, or `go perft N` as in Stockfish, counts the
     /// positions `N` plies deep, split by first move.
     Perft(u8),
+    /// Debug: `bench [depth]` runs the fixed speed test (see `bench`).
+    Bench(Option<u8>),
     /// Debug: `play [white|black]` starts a console game against the
     /// engine, with the human on the given side (White by default).
     Play(Side),
@@ -53,14 +58,15 @@ pub fn parse(line: &str) -> Option<Command> {
         "ucinewgame" => Some(Command::UciNewGame),
         "position" => parse_position(&tokens.collect::<Vec<_>>()),
         "setoption" => parse_setoption(&tokens.collect::<Vec<_>>()),
-        "go" => match tokens.next() {
-            Some("perft") => parse_depth(tokens.next()),
-            _ => Some(Command::Go),
-        },
+        "go" => parse_go(&tokens.collect::<Vec<_>>()),
         "stop" => Some(Command::Stop),
         "quit" => Some(Command::Quit),
         "d" => Some(Command::Display),
         "perft" => parse_depth(tokens.next()),
+        "bench" => match tokens.next() {
+            None => Some(Command::Bench(None)),
+            Some(depth) => depth.parse().ok().map(|d| Command::Bench(Some(d))),
+        },
         "play" => match tokens.next() {
             None | Some("white") => Some(Command::Play(Side::White)),
             Some("black") => Some(Command::Play(Side::Black)),
@@ -68,6 +74,18 @@ pub fn parse(line: &str) -> Option<Command> {
         },
         _ => None,
     }
+}
+
+fn parse_go(tokens: &[&str]) -> Option<Command> {
+    if tokens.first() == Some(&"perft") {
+        return parse_depth(tokens.get(1).copied());
+    }
+    // `depth` may come anywhere among the arguments; a bad value is ignored.
+    let depth = tokens
+        .windows(2)
+        .find(|pair| pair[0] == "depth")
+        .and_then(|pair| pair[1].parse().ok());
+    Some(Command::Go { depth })
 }
 
 fn parse_depth(token: Option<&str>) -> Option<Command> {
@@ -114,7 +132,16 @@ mod tests {
         assert_eq!(parse("uci"), Some(Command::Uci));
         assert_eq!(parse("  isready  "), Some(Command::IsReady));
         assert_eq!(parse("ucinewgame"), Some(Command::UciNewGame));
-        assert_eq!(parse("go wtime 1000 btime 1000"), Some(Command::Go));
+        assert_eq!(
+            parse("go wtime 1000 btime 1000"),
+            Some(Command::Go { depth: None })
+        );
+        assert_eq!(parse("go"), Some(Command::Go { depth: None }));
+        assert_eq!(
+            parse("go wtime 1000 depth 5"),
+            Some(Command::Go { depth: Some(5) })
+        );
+        assert_eq!(parse("go depth x"), Some(Command::Go { depth: None }));
         assert_eq!(parse("stop"), Some(Command::Stop));
         assert_eq!(parse("quit"), Some(Command::Quit));
     }
@@ -124,6 +151,9 @@ mod tests {
         assert_eq!(parse("d"), Some(Command::Display));
         assert_eq!(parse("perft 4"), Some(Command::Perft(4)));
         assert_eq!(parse("go perft 4"), Some(Command::Perft(4)));
+        assert_eq!(parse("bench"), Some(Command::Bench(None)));
+        assert_eq!(parse("bench 3"), Some(Command::Bench(Some(3))));
+        assert_eq!(parse("bench x"), None);
         assert_eq!(parse("perft"), None);
         assert_eq!(parse("perft x"), None);
         assert_eq!(parse("play"), Some(Command::Play(Side::White)));
