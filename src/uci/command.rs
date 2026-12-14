@@ -37,6 +37,8 @@ pub enum Command {
     /// Debug: `perft N`, or `go perft N` as in Stockfish, counts the
     /// positions `N` plies deep, split by first move.
     Perft(u8),
+    /// Debug: `bench [depth]` runs the fixed speed test (see `bench`).
+    Bench(Option<u8>),
     /// Debug: `play [white|black]` starts a console game against the
     /// engine, with the human on the given side (White by default).
     Play(Side),
@@ -61,6 +63,10 @@ pub fn parse(line: &str) -> Option<Command> {
         "quit" => Some(Command::Quit),
         "d" => Some(Command::Display),
         "perft" => parse_depth(tokens.next()),
+        "bench" => match tokens.next() {
+            None => Some(Command::Bench(None)),
+            Some(depth) => depth.parse().ok().map(|d| Command::Bench(Some(d))),
+        },
         "play" => match tokens.next() {
             None | Some("white") => Some(Command::Play(Side::White)),
             Some("black") => Some(Command::Play(Side::Black)),
@@ -124,6 +130,9 @@ mod tests {
         assert_eq!(parse("d"), Some(Command::Display));
         assert_eq!(parse("perft 4"), Some(Command::Perft(4)));
         assert_eq!(parse("go perft 4"), Some(Command::Perft(4)));
+        assert_eq!(parse("bench"), Some(Command::Bench(None)));
+        assert_eq!(parse("bench 3"), Some(Command::Bench(Some(3))));
+        assert_eq!(parse("bench x"), None);
         assert_eq!(parse("perft"), None);
         assert_eq!(parse("perft x"), None);
         assert_eq!(parse("play"), Some(Command::Play(Side::White)));
