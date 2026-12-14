@@ -21,28 +21,43 @@ mod tests {
         }
 
         #[test]
-    fn test_new_from_file_rank() {
-        assert_eq!(Square::new_from_file_rank(0, 0).get_index(), 0);
-        assert_eq!(Square::new_from_file_rank(7, 7).get_index(), 63);
+        fn test_new_from_file_rank() {
+            assert_eq!(Square::new_from_file_rank(0, 0).get_index(), 0);
+            assert_eq!(Square::new_from_file_rank(7, 7).get_index(), 63);
 
-        // Catch panic from invalid file
-        let result = panic::catch_unwind(|| {
-            Square::new_from_file_rank(8, 0);
-        });
-        assert!(result.is_err());
+            // Catch panic from invalid file
+            let result = panic::catch_unwind(|| {
+                Square::new_from_file_rank(8, 0);
+            });
+            assert!(result.is_err());
 
-        // Catch panic from invalid rank
-        let result = panic::catch_unwind(|| {
-            Square::new_from_file_rank(0, 8);
-        });
-        assert!(result.is_err());
-}
+            // Catch panic from invalid rank
+            let result = panic::catch_unwind(|| {
+                Square::new_from_file_rank(0, 8);
+            });
+            assert!(result.is_err());
+        }
 
         #[test]
         fn test_new_from_algebraic_notation() {
-            assert_eq!(Square::new_from_algebraic_notation("a1").unwrap().get_index(), 0);
-            assert_eq!(Square::new_from_algebraic_notation("h8").unwrap().get_index(), 63);
-            assert_eq!(Square::new_from_algebraic_notation("e4").unwrap().to_algebraic_notation(), "e4");
+            assert_eq!(
+                Square::new_from_algebraic_notation("a1")
+                    .unwrap()
+                    .get_index(),
+                0
+            );
+            assert_eq!(
+                Square::new_from_algebraic_notation("h8")
+                    .unwrap()
+                    .get_index(),
+                63
+            );
+            assert_eq!(
+                Square::new_from_algebraic_notation("e4")
+                    .unwrap()
+                    .to_algebraic_notation(),
+                "e4"
+            );
             assert!(Square::new_from_algebraic_notation("i9").is_none());
             assert!(Square::new_from_algebraic_notation("a0").is_none());
         }
@@ -84,10 +99,9 @@ mod tests {
         }
     }
 
-
     mod board_tests {
         use drochess::gamestate::{board::*, constants::*};
-        
+
         #[test]
         fn test_place_piece_and_get_bitboard() {
             let mut board = Board::default();
@@ -163,44 +177,36 @@ mod tests {
                 }
             }
         }
-    #[test]
-    fn test_move_piece() {
-        let mut board = Board::default();
-        let from = Square::new_from_algebraic_notation("e2").unwrap();
-        let to   = Square::new_from_algebraic_notation("e4").unwrap();
+        #[test]
+        fn test_move_piece() {
+            let mut board = Board::default();
+            let from = Square::new_from_algebraic_notation("e2").unwrap();
+            let to = Square::new_from_algebraic_notation("e4").unwrap();
 
-        // Place a white pawn on e2
-        board.add_piece(from, PieceType::Pawn, Side::White);
-        assert!(board.is_square_occupied(from));
-        assert!(!board.is_square_occupied(to));
+            // Place a white pawn on e2
+            board.add_piece(from, PieceType::Pawn, Side::White);
+            assert!(board.is_square_occupied(from));
+            assert!(!board.is_square_occupied(to));
 
-        // Move it from e2 to e4
-        board.move_piece(from, to, PieceType::Pawn, Side::White);
+            // Move it from e2 to e4
+            board.move_piece(from, to, PieceType::Pawn, Side::White);
 
-        // After the move:
-        // - e2 should be empty
-        assert!(!board.is_square_occupied(from));
-        assert_eq!(board.get_piece_at_square(from), None);
+            // After the move:
+            // - e2 should be empty
+            assert!(!board.is_square_occupied(from));
+            assert_eq!(board.get_piece_at_square(from), None);
 
-        // - e4 should have the pawn
-        assert!(board.is_square_occupied(to));
-        let piece_on_to = board.get_piece_at_square(to).unwrap();
-        assert_eq!(piece_on_to, (PieceType::Pawn, Side::White));
+            // - e4 should have the pawn
+            assert!(board.is_square_occupied(to));
+            let piece_on_to = board.get_piece_at_square(to).unwrap();
+            assert_eq!(piece_on_to, (PieceType::Pawn, Side::White));
 
-        // - bitboards must reflect the move:
-        let pawn_bb = board.get_bitboard_of(PieceType::Pawn, Side::White);
-        assert_eq!(pawn_bb, to.get_mask());
+            // - bitboards must reflect the move:
+            let pawn_bb = board.get_bitboard_of(PieceType::Pawn, Side::White);
+            assert_eq!(pawn_bb, to.get_mask());
 
-        // - occupancy for White should match the pawn mask on e4
-        assert_eq!(board.occupancy[Side::White as usize], to.get_mask());
-    }
-
-
-
-
-
-
+            // - occupancy for White should match the pawn mask on e4
+            assert_eq!(board.occupancy[Side::White as usize], to.get_mask());
+        }
     }
 }
-
-    

@@ -9,27 +9,26 @@ use crate::{
 pub const KING_ATTACKS: [Bitboard; BOARD_NUM_OF_SQUARES] = generate_king_attacks();
 pub const KNIGHT_ATTACKS: [Bitboard; BOARD_NUM_OF_SQUARES] = generate_knight_attacks();
 
-pub const PAWN_SINGLE_PUSHES: [[Bitboard; BOARD_NUM_OF_SQUARES]; SIDE_NUM] =
-    [generate_pawn_single_pushes().0, generate_pawn_single_pushes().1];
-pub const PAWN_DOUBLE_PUSHES: [[Bitboard; BOARD_SIDE_LENGTH]; SIDE_NUM] =
-    [generate_pawn_double_pushes().0, generate_pawn_double_pushes().1];
+pub const PAWN_SINGLE_PUSHES: [[Bitboard; BOARD_NUM_OF_SQUARES]; SIDE_NUM] = [
+    generate_pawn_single_pushes().0,
+    generate_pawn_single_pushes().1,
+];
+pub const PAWN_DOUBLE_PUSHES: [[Bitboard; BOARD_SIDE_LENGTH]; SIDE_NUM] = [
+    generate_pawn_double_pushes().0,
+    generate_pawn_double_pushes().1,
+];
 pub const PAWN_ATTACKS: [[Bitboard; BOARD_NUM_OF_SQUARES]; SIDE_NUM] =
     [generate_pawn_attacks().0, generate_pawn_attacks().1];
 
 pub const ROOK_MASKS: [Bitboard; BOARD_NUM_OF_SQUARES] = generate_rook_masks();
 pub const BISHOP_MASKS: [Bitboard; BOARD_NUM_OF_SQUARES] = generate_bishop_masks();
 
-
 // Castling occupancy masks
 // These masks are used to check if the squares between the king and rook are occupied
-pub const CASTLING_KINGSIDE_OCCUPANCY_MASK: [Bitboard; 2] = [
-  (1 << 5 | 1 << 6),
-  (1 << 61 | 1 << 62)
-];
-pub const CASTLING_QUEENSIDE_OCCUPANCY_MASK: [Bitboard; 2] = [
-  (1 << 1 | 1 << 2 | 1 << 3),
-  (1 << 57 | 1 << 58 | 1 << 59)
-];
+pub const CASTLING_KINGSIDE_OCCUPANCY_MASK: [Bitboard; 2] =
+    [(1 << 5 | 1 << 6), (1 << 61 | 1 << 62)];
+pub const CASTLING_QUEENSIDE_OCCUPANCY_MASK: [Bitboard; 2] =
+    [(1 << 1 | 1 << 2 | 1 << 3), (1 << 57 | 1 << 58 | 1 << 59)];
 
 const fn generate_knight_attacks() -> [Bitboard; 64] {
     let mut all_attacks: [Bitboard; 64] = [0; 64];
@@ -65,13 +64,11 @@ const fn generate_pawn_attacks() -> ([Bitboard; 64], [Bitboard; 64]) {
     while i < 64 {
         let position_mask = Square::new(i as u8).get_mask();
 
-        let white_attacks_mask =
-            (shift(position_mask, NORTHEAST) & NOT_A_FILE) |
-            (shift(position_mask, NORTHWEST) & NOT_H_FILE);
+        let white_attacks_mask = (shift(position_mask, NORTHEAST) & NOT_A_FILE)
+            | (shift(position_mask, NORTHWEST) & NOT_H_FILE);
 
-        let black_attacks_mask =
-            (shift(position_mask, SOUTHEAST) & NOT_A_FILE) |
-            (shift(position_mask, SOUTHWEST) & NOT_H_FILE);
+        let black_attacks_mask = (shift(position_mask, SOUTHEAST) & NOT_A_FILE)
+            | (shift(position_mask, SOUTHWEST) & NOT_H_FILE);
 
         all_white_attacks[i] = white_attacks_mask;
         all_black_attacks[i] = black_attacks_mask;
@@ -100,7 +97,8 @@ const fn generate_pawn_single_pushes() -> ([Bitboard; 64], [Bitboard; 64]) {
 
     (all_white_pushes, all_black_pushes)
 }
-const fn generate_pawn_double_pushes() -> ([Bitboard; BOARD_SIDE_LENGTH], [Bitboard; BOARD_SIDE_LENGTH]) {
+const fn generate_pawn_double_pushes(
+) -> ([Bitboard; BOARD_SIDE_LENGTH], [Bitboard; BOARD_SIDE_LENGTH]) {
     let mut all_white_pushes: [Bitboard; BOARD_SIDE_LENGTH] = [0; BOARD_SIDE_LENGTH];
     let mut all_black_pushes: [Bitboard; BOARD_SIDE_LENGTH] = [0; BOARD_SIDE_LENGTH];
     let mut i: usize = 0;
@@ -110,11 +108,10 @@ const fn generate_pawn_double_pushes() -> ([Bitboard; BOARD_SIDE_LENGTH], [Bitbo
 
         all_white_pushes[i] = shift(white_position_mask, NORTH * 2);
         all_black_pushes[i] = shift(black_position_mask, SOUTH * 2);
-        
+
         i += 1;
     }
     (all_white_pushes, all_black_pushes)
-
 }
 const fn generate_king_attacks() -> [Bitboard; 64] {
     let mut all_attacks: [Bitboard; 64] = [0; 64];
@@ -140,7 +137,6 @@ const fn generate_king_attacks() -> [Bitboard; 64] {
 
     all_attacks
 }
-
 
 const fn generate_rook_masks() -> [Bitboard; 64] {
     let mut masks = [0u64; 64];

@@ -34,5 +34,12 @@ jobs:
       # restructure (roadmap M1) has cleared them.
       - run: cargo clippy --all-targets
 
-  # The `cargo fmt --check` job arrives with the one-off reformat (roadmap M0.2);
-  # it would fail on every pull request until then.
+  fmt:
+    name: Formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --check

@@ -1,0 +1,5 @@
+# Formatting-only commits, skipped by git blame (GitHub applies this file automatically).
+# Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# cargo fmt, roadmap M0.2
+d76d694433fcfbf24c7a3c9f0276256f91b4143a

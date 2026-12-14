@@ -11,11 +11,11 @@ use board::Square;
 use drochess::movegen::masks::BISHOP_MASKS;
 use drochess::movegen::masks::ROOK_MASKS;
 use movegen::constants::*;
-use movegen::*; // Assuming movegen is in your current crate or correctly referenced
 use movegen::sliders::calculate_rook_attacks;
+use movegen::*; // Assuming movegen is in your current crate or correctly referenced
 
+use gamestate::board::{Bitboard, PieceType};
 use gamestate::*;
-use gamestate::board::{PieceType, Bitboard};
 use utils::display::*;
 use utils::fen::*;
 
@@ -43,10 +43,12 @@ fn main() {
     for chm in &moves {
         println!("{}", chm);
     }
-    print!("King is at square {}" ,game.board.get_piece_at_square(Square::new(4)).unwrap().0 as usize);
+    print!(
+        "King is at square {}",
+        game.board.get_piece_at_square(Square::new(4)).unwrap().0 as usize
+    );
 
     println!("{}", game);
-
 
     let rook_sq = Square::new_from_file_rank(3, 3);
     let occ_empty = 0;
@@ -56,12 +58,10 @@ fn main() {
 
     // 2) Visual test: rook on a1 blocked by pieces on a3 and c1
     let rook_sq = Square::new_from_file_rank(0, 0);
-    let blockers = 
-        Square::new_from_file_rank(0, 2).get_mask() | // a3
+    let blockers = Square::new_from_file_rank(0, 2).get_mask() | // a3
         Square::new_from_file_rank(2, 0).get_mask(); // c1;
 
     let attacks = calculate_rook_attacks(rook_sq, blockers);
     println!("\nRook attacks from a1 with blockers on a3 & c1:");
     print_bitboard(attacks);
-    
 }

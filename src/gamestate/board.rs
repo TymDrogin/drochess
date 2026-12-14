@@ -1,6 +1,5 @@
 use crate::gamestate::{castling_rights::CastlingSide, constants::*};
 
-
 // Safe mode of removing something:  pieces =& !mask_of_a_thing to remove
 // Unsafe mode of removing something: pieces ^= mask_of_a_thing to remove
 // First one works, second one is faster, but can lead to bugs if you use it incorrectly, for example if the piece is not ther already
@@ -14,7 +13,7 @@ pub enum PieceType {
     Bishop,
     Rook,
     Queen,
-    King
+    King,
 }
 impl PieceType {
     pub fn from_u8(i: u8) -> Self {
@@ -63,11 +62,17 @@ impl Board {
     pub fn get_piece_at_square(&self, square: Square) -> Option<(PieceType, Side)> {
         let piece_mask = square.get_mask();
 
-        self.pieces.iter().enumerate()
+        self.pieces
+            .iter()
+            .enumerate()
             .find(|&(_, &bitboard)| bitboard & piece_mask != 0)
             .map(|(i, _)| {
                 let pt = PieceType::from_u8((i % PIECE_TYPES_NUM) as u8);
-                let side = if i < PIECE_TYPES_NUM { Side::White } else { Side::Black };
+                let side = if i < PIECE_TYPES_NUM {
+                    Side::White
+                } else {
+                    Side::Black
+                };
                 (pt, side)
             })
     }
@@ -105,7 +110,7 @@ impl Board {
         self.pieces[Self::piece_index(pt, side)] |= to_mask;
         self.occupancy[side as usize] |= to_mask;
     }
-    
+
     #[inline(always)]
     pub fn is_square_occupied(&self, square: Square) -> bool {
         let piece_mask = square.get_mask();
@@ -129,9 +134,7 @@ impl Square {
     #[inline(always)]
     pub const fn new_from_file_rank(file: u8, rank: u8) -> Square {
         if rank > 7 || file > 7 {
-            panic!(
-                "Attempted to create square with file or rank more than max of 7"
-            );
+            panic!("Attempted to create square with file or rank more than max of 7");
         }
 
         let rank_file_as_index: u8 = (rank << 3) + file;
@@ -168,11 +171,11 @@ impl Square {
     }
     #[inline(always)]
     pub const fn get_file(&self) -> u8 {
-        self.0 & 7 
+        self.0 & 7
     }
     #[inline(always)]
     pub const fn get_rank(&self) -> u8 {
-        self.0 >> 3 
+        self.0 >> 3
     }
     pub const fn get_file_rank(&self) -> (u8, u8) {
         let rank: u8 = self.0 >> 3;
