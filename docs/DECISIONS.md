@@ -61,3 +61,9 @@ rather than deleting it.
 |---|---|---|
 | D26 | **One task = one `task/<name>` branch in its own git worktree** (`.claude/worktrees/<name>`). The branch is pushed and opened as a pull request into `dev`. The author reviews and merges it on GitHub. | Every change is reviewed and isolated, and can be thrown away cheaply. |
 | D27 | **`v0.1.0` marks the engine as written by hand** by its author, before the rework (GitHub release `v0.1.0`). Later milestones bump the version. | Remember the original and see the progress. |
+
+## Documentation
+
+| # | Decision | Why |
+|---|---|---|
+| D28 | **Complete documentation is written in a final milestone** (roadmap M8): API docs (`///` and `cargo doc`), an architecture guide and a user guide. The API docs are published to GitHub Pages. | The design is still changing until the engine plays; documenting it once it has settled avoids rewriting. Added 2026-12-14. |
