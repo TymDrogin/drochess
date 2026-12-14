@@ -71,6 +71,7 @@ cargo run --release
 
 Then type UCI commands, for example `position startpos moves e2e4`, `d`, `go`
 or `play`. In a GUI, add `target/release/drochess` as a UCI engine.
+The [user guide](docs/USER_GUIDE.md) explains every command and option.
 
 ### Tests
 
@@ -78,7 +79,7 @@ or `play`. In a GUI, add `target/release/drochess` as a UCI engine.
 cargo test
 ```
 
-Benchmarks (`bench`) are planned for milestone M5.
+Speed test: `cargo run --release -- bench`.
 
 ## Contributing
 
