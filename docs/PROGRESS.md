@@ -12,6 +12,7 @@ the code looks like. Notes on each row follow the tables.
 | `v0.1.0` hand-written engine | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB |
 | M1: restructure | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB |
 | M2: correct position | 2026-12-14 | 0 | 0 | 391 KB (320 KB stripped) | 2.0 MB |
+| M3: correct move generation | 2026-12-14 | 0 (perft: 32 M/s) | 0 | 404 KB (333 KB stripped) | 2.0 MB |
 
 ### Code
 
@@ -20,6 +21,7 @@ the code looks like. Notes on each row follow the tables.
 | `v0.1.0` hand-written engine | – | 1,522 | 154 | 96 | 14 | 96 | 24 | 3 | 15 | 9.8 s |
 | M1: restructure | 5 | 1,563 | 197 | 96 | 17 | 41 | 25 | 3 | 15 | 9.1 s |
 | M2: correct position | 6 | 1,603 | 467 | 88 | 40 | 35 | 22 | 3 | 6 | 7.1 s |
+| M3: correct move generation | 5 | 1,782 | 1,085 | 100 | 96 (+6 ignored) | 24 | 10 | 0 | 6 | 7.8 s |
 
 ### Notes
 
@@ -34,6 +36,14 @@ the code looks like. Notes on each row follow the tables.
   `once_cell` made the binary smaller, cut dependencies from 15 to 6 and the
   build time by about 2 s. Test code more than doubled, from the test-first
   bug fixes.
+- **M3:** slider attacks fixed (two bugs in one bishop mask) and the PEXT
+  code removed; pseudo-legal moves for every piece; `is_square_attacked`;
+  legal castling; `make_move` with an incremental Zobrist hash, checked
+  against a full recompute in debug builds; `legal_moves`, `perft` and
+  `perft_divide`. All six standard perft positions match their published
+  counts at every depth (up to 193,690,690 nodes for Kiwipete at depth 5).
+  Removing PEXT took `unsafe` to 0. Panic sites fell from 22 to 10 as the
+  `todo!()` stubs went. Test code more than doubled again, to 1,085 lines.
 
 ## How each column is measured
 
@@ -65,8 +75,8 @@ the code looks like. Notes on each row follow the tables.
 - **Panic sites:** occurrences of `.unwrap()`, `.expect(`, `panic!`,
   `unreachable!`, `todo!` and `unimplemented!` in engine code. A panic is
   for internal bugs only; outside input gets an `Option` or `Result`.
-- **`unsafe`:** occurrences of the `unsafe` keyword in engine code (today the
-  PEXT intrinsic in `movegen/sliders.rs`).
+- **`unsafe`:** occurrences of the `unsafe` keyword in engine code (the PEXT
+  intrinsic until M3 removed it).
 - **Dependencies:** distinct crates in `cargo tree -e normal`, direct and
   indirect, not counting `drochess` itself. Build and dev dependencies
   are not counted.
@@ -80,7 +90,8 @@ the code looks like. Notes on each row follow the tables.
   standard library (formatting, panics, I/O), which is linked into every
   binary, plus the dynamically loaded C library.
 - **Binary size:** our own code is the difference from that baseline, about
-  23 KB at M2. The drop from 432 KB at M1 comes from removing `rand` and
+  23 KB at M2 and 36 KB at M3, which added move generation, `make_move` and
+  perft. The drop from 432 KB at M1 comes from removing `rand` and
   `once_cell`: the Zobrist keys are now computed at compile time and stored
   as about 6 KB of constant data.
 - **Peak memory:** 2.0 MB is the process baseline (the loaded program, the C
@@ -88,16 +99,23 @@ the code looks like. Notes on each row follow the tables.
   search or transposition table yet, so the engine itself adds nothing
   measurable. Expect this to grow at M6, when a search runs, and later with
   a transposition table, whose size is set as an option.
-- **Speed:** still 0, because there is no `bench` until M5. What we expect
-  to matter once it runs, in rough order:
+- **Speed:** still 0, because there is no `bench` until M5. Until then the
+  Engine table shows perft speed: leaf positions counted per second for the
+  start position at depths 1 to 6 (124 M nodes in 3.9 s), one thread,
+  release build. Perft counts the last ply without playing it ("bulk
+  counting"), so search will visit fewer nodes per second. What we expect
+  to matter once `bench` runs, in rough order:
+  - the legality check (D11): every pseudo-legal move is played on a copy
+    just to see whether the king is left in check; fully legal generation
+    (pins and a check mask) would skip that
+  - `get_piece_at_square` scanning 12 bitboards on every move, which a
+    64-square piece array would make a single lookup
   - copy-make (D12): a `Position` is about 130 bytes, so copying it per move
     is cheap, but make/unmake in place could replace it if profiling says so
   - slider attacks by ray-walking (D14), which magic bitboards or PEXT would
     replace
   - a `Vec` allocated for every move list (D15), which a fixed-size list
     would replace
-  - recomputing the Zobrist hash from scratch, which M3 replaces with an
-    incremental update
 
 ## Machine
 
