@@ -1,4 +1,3 @@
-use crate::types::*;
 //https://www.chessprogramming.org/Square_Mapping_Considerations
 // Movegen uses LERF mapping
 
@@ -36,8 +35,6 @@ pub const RANK_6: u64 = 0x0000FF0000000000;
 pub const RANK_7: u64 = 0x00FF000000000000;
 #[allow(unused)]
 pub const RANK_8: u64 = 0xFF00000000000000;
-
-pub const CLEAR_7TH_OR_2ND_RANK: [Bitboard; 2] = [Bitboard::new(RANK_7), Bitboard::new(RANK_2)];
 
 // Inverted file bitmasks (to prevent wrapping)
 #[allow(unused)]

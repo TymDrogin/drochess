@@ -28,3 +28,13 @@ pub enum Side {
     White,
     Black,
 }
+impl Side {
+    /// The other side.
+    #[inline(always)]
+    pub const fn opposite(self) -> Side {
+        match self {
+            Side::White => Side::Black,
+            Side::Black => Side::White,
+        }
+    }
+}

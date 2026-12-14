@@ -1,6 +1,6 @@
 use crate::{
     movegen::constants::*,
-    position::constants::{BOARD_NUM_OF_SQUARES, BOARD_SIDE_LENGTH, SIDE_NUM},
+    position::constants::{BOARD_NUM_OF_SQUARES, SIDE_NUM},
     types::*,
 };
 
@@ -8,14 +8,6 @@ pub const KING_ATTACKS: [Bitboard; BOARD_NUM_OF_SQUARES] = to_bitboards(generate
 pub const KNIGHT_ATTACKS: [Bitboard; BOARD_NUM_OF_SQUARES] =
     to_bitboards(generate_knight_attacks());
 
-pub const PAWN_SINGLE_PUSHES: [[Bitboard; BOARD_NUM_OF_SQUARES]; SIDE_NUM] = [
-    to_bitboards(generate_pawn_single_pushes().0),
-    to_bitboards(generate_pawn_single_pushes().1),
-];
-pub const PAWN_DOUBLE_PUSHES: [[Bitboard; BOARD_SIDE_LENGTH]; SIDE_NUM] = [
-    to_bitboards(generate_pawn_double_pushes().0),
-    to_bitboards(generate_pawn_double_pushes().1),
-];
 pub const PAWN_ATTACKS: [[Bitboard; BOARD_NUM_OF_SQUARES]; SIDE_NUM] = [
     to_bitboards(generate_pawn_attacks().0),
     to_bitboards(generate_pawn_attacks().1),
@@ -95,40 +87,6 @@ const fn generate_pawn_attacks() -> ([u64; 64], [u64; 64]) {
     (all_white_attacks, all_black_attacks)
 }
 
-const fn generate_pawn_single_pushes() -> ([u64; 64], [u64; 64]) {
-    let mut all_white_pushes: [u64; 64] = [0; 64];
-    let mut all_black_pushes: [u64; 64] = [0; 64];
-    let mut i: usize = 0;
-
-    while i < 64 {
-        let position_mask = Square::new(i as u8).get_mask().as_u64();
-        let rank = Square::new(i as u8).get_file_rank().1;
-
-        let white_pushes_mask = shift(position_mask, NORTH);
-        let black_pushes_mask = shift(position_mask, SOUTH);
-
-        all_white_pushes[i] = white_pushes_mask;
-        all_black_pushes[i] = black_pushes_mask;
-        i += 1;
-    }
-
-    (all_white_pushes, all_black_pushes)
-}
-const fn generate_pawn_double_pushes() -> ([u64; BOARD_SIDE_LENGTH], [u64; BOARD_SIDE_LENGTH]) {
-    let mut all_white_pushes: [u64; BOARD_SIDE_LENGTH] = [0; BOARD_SIDE_LENGTH];
-    let mut all_black_pushes: [u64; BOARD_SIDE_LENGTH] = [0; BOARD_SIDE_LENGTH];
-    let mut i: usize = 0;
-    while i < 8 {
-        let white_position_mask = Square::new_from_file_rank(i as u8, 1).get_mask().as_u64();
-        let black_position_mask = Square::new_from_file_rank(i as u8, 6).get_mask().as_u64();
-
-        all_white_pushes[i] = shift(white_position_mask, NORTH * 2);
-        all_black_pushes[i] = shift(black_position_mask, SOUTH * 2);
-
-        i += 1;
-    }
-    (all_white_pushes, all_black_pushes)
-}
 const fn generate_king_attacks() -> [u64; 64] {
     let mut all_attacks: [u64; 64] = [0; 64];
     let mut i: usize = 0;

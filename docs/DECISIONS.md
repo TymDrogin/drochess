@@ -33,7 +33,7 @@ rather than deleting it.
 | D12 | **Copy-make**: `Position` is `Copy`; a move is applied to a copy. | No undo code, so fewer bugs. Make/unmake in place can come later if profiling shows it matters. |
 | D13 | **En passant is stored as `Option<Square>`**, the square a pawn would capture onto. | Pawn capture generation needs that square; clearer than a file mask. |
 | D14 | **Slider attacks use ray-walking** (the existing `calculate_*_attacks`, fixed), behind `rook_attacks(sq, occ)` / `bishop_attacks(sq, occ)`. The unconditional x86 PEXT code is removed. | Obviously correct and portable. Magic bitboards or PEXT come later and are tested against ray-walking. |
-| D15 | **Move generation is plain functions**: `generate_moves(&Position) -> Vec<Move>` (pseudo-legal) and `legal_moves(&Position) -> Vec<Move>`. | Simplest to use and test. A fixed-size move list is a later optimisation. |
+| D15 | **Move generation is plain functions**: `pseudo_legal_moves(&Position) -> Vec<Move>` and `legal_moves(&Position) -> Vec<Move>`. | Simplest to use and test. A fixed-size move list is a later optimisation. Changed 2026-12-14: `generate_moves` renamed to `pseudo_legal_moves`, so the name says which kind of moves it returns and search can't call it by mistake (Stockfish and Ethereal also name the kind). |
 
 ## Engine, search and evaluation
 
