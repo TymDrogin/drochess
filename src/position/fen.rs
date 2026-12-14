@@ -191,19 +191,26 @@ fn get_side_to_move(s: &str) -> Result<Side, FenError> {
     }
 }
 fn get_castling_rights(s: &str) -> Result<CastlingRights, FenError> {
-    if s.len() != 4 {
+    let mut cr = CastlingRights::new();
+    if s.len() == 1 && s.starts_with(DASH) {
+        return Ok(cr);
+    }
+    if s.is_empty() {
         return Err(FenError::CastlingRights);
     }
 
-    let mut cr = CastlingRights::new();
     for ch in s.chars() {
-        match ch {
-            WHITE_KINGSIDE => cr.set_rights(Side::White, CastlingSide::Kingside),
-            WHITE_QUEENSIDE => cr.set_rights(Side::White, CastlingSide::Queenside),
-            BLACK_KINGSIDE => cr.set_rights(Side::Black, CastlingSide::Kingside),
-            BLACK_QUEENSIDE => cr.set_rights(Side::Black, CastlingSide::Queenside),
+        let (side, castling_side) = match ch {
+            WHITE_KINGSIDE => (Side::White, CastlingSide::Kingside),
+            WHITE_QUEENSIDE => (Side::White, CastlingSide::Queenside),
+            BLACK_KINGSIDE => (Side::Black, CastlingSide::Kingside),
+            BLACK_QUEENSIDE => (Side::Black, CastlingSide::Queenside),
             _ => return Err(FenError::CastlingRights),
+        };
+        if cr.has(side, castling_side) {
+            return Err(FenError::CastlingRights);
         }
+        cr.add(side, castling_side);
     }
     Ok(cr)
 }

@@ -6,7 +6,6 @@ use crate::position::board::*;
 use crate::position::constants::*;
 use crate::position::*;
 use crate::types::*;
-use castling_rights::CastlingSide;
 
 const SEED: u64 = 1231231;
 

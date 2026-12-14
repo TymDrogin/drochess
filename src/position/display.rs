@@ -1,6 +1,6 @@
 //! Printing a position as a board with Unicode pieces.
 
-use crate::position::{castling_rights::CastlingSide, constants::*, Position};
+use crate::position::{constants::*, Position};
 use crate::types::*;
 use std::fmt::{self, Display};
 
@@ -58,27 +58,17 @@ impl Display for Position {
             writeln!(f, "{}", rank + 1)?;
         }
         if PRINT_METADATA {
-            let white_rights: CastlingSide = self.castling_rights.get_rights(Side::White);
-            let black_rights: CastlingSide = self.castling_rights.get_rights(Side::Black);
-
             writeln!(f)?;
-
-            // Print White castling rights
-            write!(f, "White castling rights: ")?;
-            match white_rights {
-                CastlingSide::None => writeln!(f, "None")?,
-                CastlingSide::Kingside => writeln!(f, "Kingside")?,
-                CastlingSide::Queenside => writeln!(f, "Queenside")?,
-                CastlingSide::Both => writeln!(f, "Kingside and Queenside")?,
-            }
-
-            // Print Black castling rights
-            write!(f, "Black castling rights: ")?;
-            match black_rights {
-                CastlingSide::None => writeln!(f, "None")?,
-                CastlingSide::Kingside => writeln!(f, "Kingside")?,
-                CastlingSide::Queenside => writeln!(f, "Queenside")?,
-                CastlingSide::Both => writeln!(f, "Kingside and Queenside")?,
+            for (name, side) in [("White", Side::White), ("Black", Side::Black)] {
+                let kingside = self.castling_rights.can_castle_kingside(side);
+                let queenside = self.castling_rights.can_castle_queenside(side);
+                let text = match (kingside, queenside) {
+                    (false, false) => "None",
+                    (true, false) => "Kingside",
+                    (false, true) => "Queenside",
+                    (true, true) => "Kingside and Queenside",
+                };
+                writeln!(f, "{name} castling rights: {text}")?;
             }
 
             // Print clocks
