@@ -5,7 +5,7 @@ use crate::types::{Bitboard, PieceType, Side, Square};
 // Unsafe mode of removing something: pieces ^= mask_of_a_thing to remove
 // First one works, second one is faster, but can lead to bugs if you use it incorrectly, for example if the piece is not ther already
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Board {
     pub pieces: [Bitboard; PIECE_TYPES_NUM * 2], // 0-5 are white pieces, 6-11 are black pieces
     pub occupancy: [Bitboard; 2],                // 0 is white occupancy, 1 is black occupancy
@@ -50,8 +50,9 @@ impl Board {
 
         self.occupancy[side as usize] |= piece_mask;
     }
+    /// Removes a piece that must be on `square`.
     #[inline]
-    fn remove_piece(&mut self, square: Square, pt: PieceType, side: Side) {
+    pub fn remove_piece(&mut self, square: Square, pt: PieceType, side: Side) {
         let piece_mask = square.get_mask();
 
         self.pieces[Self::piece_index(pt, side)] ^= piece_mask;

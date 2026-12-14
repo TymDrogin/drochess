@@ -3,6 +3,7 @@ pub mod castling_rights;
 pub mod constants;
 mod display;
 mod fen;
+mod make_move;
 pub mod zobrist;
 
 pub use fen::{FenError, DEFAULT_FEN};
@@ -12,7 +13,7 @@ use crate::types::{Bitboard, PieceType, Side, Square};
 
 use self::{board::Board, castling_rights::CastlingRights, zobrist::*};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Position {
     pub board: Board,
     pub side_to_move: Side,

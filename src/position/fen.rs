@@ -4,6 +4,7 @@ use crate::position::{
     board::*,
     castling_rights::{CastlingRights, CastlingSide},
     constants::*,
+    make_move::en_passant_is_possible,
     zobrist::*,
     Position,
 };
@@ -82,7 +83,10 @@ impl Position {
         let board = get_board(separated_fen[BOARD_LAYOUT])?;
         let side_to_move = get_side_to_move(separated_fen[STARTING_SIDE])?;
         let castling_rights = get_castling_rights(separated_fen[CASTLING_RIGHTS])?;
-        let en_passant = get_en_passant(separated_fen[EN_PASSANT], side_to_move)?;
+        // Like Stockfish, keep the en passant square only if a pawn can
+        // actually capture onto it, so equal positions hash equally.
+        let en_passant = get_en_passant(separated_fen[EN_PASSANT], side_to_move)?
+            .filter(|&ep| en_passant_is_possible(&board, ep, side_to_move));
         let half_move_clock = get_half_move_clock(separated_fen[HALF_MOVE_CLOCK])?;
         let full_move_count = get_full_move_count(separated_fen[FULL_MOVE_COUNTER])?;
 
