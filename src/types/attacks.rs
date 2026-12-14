@@ -1,8 +1,8 @@
-use crate::{
-    movegen::constants::*,
-    position::constants::{BOARD_NUM_OF_SQUARES, SIDE_NUM},
-    types::*,
-};
+//! Attack tables for knights, kings and pawns, and the blocker masks for
+//! sliders, all computed at compile time.
+
+use crate::types::geometry::*;
+use crate::types::*;
 
 pub const KING_ATTACKS: [Bitboard; BOARD_NUM_OF_SQUARES] = to_bitboards(generate_king_attacks());
 pub const KNIGHT_ATTACKS: [Bitboard; BOARD_NUM_OF_SQUARES] =
@@ -15,17 +15,6 @@ pub const PAWN_ATTACKS: [[Bitboard; BOARD_NUM_OF_SQUARES]; SIDE_NUM] = [
 
 pub const ROOK_MASKS: [Bitboard; BOARD_NUM_OF_SQUARES] = to_bitboards(generate_rook_masks());
 pub const BISHOP_MASKS: [Bitboard; BOARD_NUM_OF_SQUARES] = to_bitboards(generate_bishop_masks());
-
-// Castling occupancy masks
-// These masks are used to check if the squares between the king and rook are occupied
-pub const CASTLING_KINGSIDE_OCCUPANCY_MASK: [Bitboard; 2] = [
-    Bitboard::new(1 << 5 | 1 << 6),
-    Bitboard::new(1 << 61 | 1 << 62),
-];
-pub const CASTLING_QUEENSIDE_OCCUPANCY_MASK: [Bitboard; 2] = [
-    Bitboard::new(1 << 1 | 1 << 2 | 1 << 3),
-    Bitboard::new(1 << 57 | 1 << 58 | 1 << 59),
-];
 
 // The generators below work on raw `u64`, because operator traits can't run in
 // a `const fn` on stable Rust (D8). This wraps their results.
@@ -123,7 +112,7 @@ const fn generate_rook_masks() -> [u64; 64] {
         // ─── NORTH (↑) ───
         let mut r = rank + 1;
         while r < 7 {
-            mask |= Square::new((file + r * 8) as u8).get_mask().as_u64();
+            mask |= Square::new(file + r * 8).get_mask().as_u64();
             r += 1;
         }
 
@@ -131,13 +120,13 @@ const fn generate_rook_masks() -> [u64; 64] {
         let mut r = rank;
         while r > 1 {
             r -= 1;
-            mask |= Square::new((file + r * 8) as u8).get_mask().as_u64();
+            mask |= Square::new(file + r * 8).get_mask().as_u64();
         }
 
         // ─── EAST (→) ───
         let mut f = file + 1;
         while f < 7 {
-            mask |= Square::new((f + rank * 8) as u8).get_mask().as_u64();
+            mask |= Square::new(f + rank * 8).get_mask().as_u64();
             f += 1;
         }
 
@@ -145,7 +134,7 @@ const fn generate_rook_masks() -> [u64; 64] {
         let mut f = file;
         while f > 1 {
             f -= 1;
-            mask |= Square::new((f + rank * 8) as u8).get_mask().as_u64();
+            mask |= Square::new(f + rank * 8).get_mask().as_u64();
         }
 
         masks[i] = mask;
@@ -167,7 +156,7 @@ const fn generate_bishop_masks() -> [u64; 64] {
         let mut f = file + 1;
         let mut r = rank + 1;
         while f < 7 && r < 7 {
-            mask |= Square::new((f + r * 8) as u8).get_mask().as_u64();
+            mask |= Square::new(f + r * 8).get_mask().as_u64();
             f += 1;
             r += 1;
         }
@@ -179,7 +168,7 @@ const fn generate_bishop_masks() -> [u64; 64] {
         while f > 1 && r < 6 {
             f -= 1;
             r += 1;
-            mask |= Square::new((f + r * 8) as u8).get_mask().as_u64();
+            mask |= Square::new(f + r * 8).get_mask().as_u64();
         }
 
         // ─── SOUTH‑WEST (↙) ───
@@ -189,7 +178,7 @@ const fn generate_bishop_masks() -> [u64; 64] {
         while f > 1 && r > 1 {
             f -= 1;
             r -= 1;
-            mask |= Square::new((f + r * 8) as u8).get_mask().as_u64();
+            mask |= Square::new(f + r * 8).get_mask().as_u64();
         }
 
         // ─── SOUTH‑EAST (↘) ───
@@ -199,7 +188,7 @@ const fn generate_bishop_masks() -> [u64; 64] {
         while f < 6 && r > 1 {
             f += 1;
             r -= 1;
-            mask |= Square::new((f + r * 8) as u8).get_mask().as_u64();
+            mask |= Square::new(f + r * 8).get_mask().as_u64();
         }
 
         masks[i] = mask;
@@ -209,18 +198,10 @@ const fn generate_bishop_masks() -> [u64; 64] {
     masks
 }
 
-pub const fn shift(bitboard: u64, dir: i32) -> u64 {
-    if dir >= 0 {
-        bitboard << dir
-    } else {
-        bitboard >> -dir
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::movegen::sliders::{bishop_attacks, rook_attacks};
+    use crate::types::sliders::{bishop_attacks, rook_attacks};
 
     const EDGES: u64 = A_FILE | H_FILE | RANK_1 | RANK_8;
 

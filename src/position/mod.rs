@@ -8,10 +8,9 @@ pub mod zobrist;
 
 pub use fen::{FenError, DEFAULT_FEN};
 
-use crate::position::constants::PIECE_TYPES_NUM;
-use crate::types::{Bitboard, PieceType, Side, Square};
+use crate::types::{Side, Square};
 
-use self::{board::Board, castling_rights::CastlingRights, zobrist::*};
+use self::{board::Board, castling_rights::CastlingRights};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Position {

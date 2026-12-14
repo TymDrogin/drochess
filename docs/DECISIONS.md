@@ -18,7 +18,7 @@ rather than deleting it.
 | # | Decision | Why |
 |---|---|---|
 | D4 | **All logic lives in the library** (`lib.rs`). `main.rs` is a thin entry point that only uses `drochess::…`. | `main.rs` currently re-declares the modules, so they compile twice and the types don't match. Tests and benchmarks need the library. |
-| D5 | **A new `types` module** holds `Square`, `Bitboard`, `PieceType`, `Side` and `Move`. | The basic vocabulary types get one home, and dependencies go one way: `types → position → movegen → search → uci`. |
+| D5 | **A new `types` module** holds `Square`, `Bitboard`, `PieceType`, `Side` and `Move`. | The basic vocabulary types get one home, and dependencies go one way: `types → position → movegen → search → uci`. Changed 2026-12-14: board geometry (`types::geometry`), the attack tables (`types::attacks`) and ray-walking slider attacks (`types::sliders`) moved here from `movegen`, because `position` needs them too and the dependencies must stay one-way. |
 | D6 | **`Gamestate` is renamed `Position`**, and the module `position`. It holds `Board`, `CastlingRights`, Zobrist hashing and FEN. | Standard chess-programming name; FEN is how a position is created and saved. |
 | D7 | **FEN becomes `Position::from_fen(&str) -> Result<…>` and `Position::to_fen()`.** Each `Display` implementation lives next to the type it displays. | `to_fen` enables round-trip tests and the UCI `position` command. |
 | D8 | **`Bitboard` is a newtype**, `#[repr(transparent)] struct Bitboard(u64)`, with inlined operators, an iterator over set squares and `pop_lsb`. | Type safety at no runtime cost. Precomputed tables use raw `u64` inside their `const fn` generators, because operator traits can't run at compile time on stable Rust. |

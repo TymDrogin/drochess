@@ -1,15 +1,14 @@
 pub mod constants;
-pub mod masks;
 mod perft;
-pub mod sliders;
 
 pub use perft::{perft, perft_divide};
 
 use crate::position::Position;
+use crate::types::attacks::*;
+use crate::types::geometry::*;
+use crate::types::sliders::*;
 use crate::types::*;
 use constants::*;
-use masks::*;
-use sliders::*;
 
 // Move generation is a set of plain functions (D15). `pseudo_legal_moves` returns
 // pseudo-legal moves: every move that follows the pieces' movement rules,

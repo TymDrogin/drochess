@@ -1,4 +1,4 @@
-use crate::movegen::masks::*;
+use crate::types::attacks::*;
 use crate::types::*;
 
 // Slider attacks are found by walking each ray until the first blocker (D14).
