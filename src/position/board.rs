@@ -1,14 +1,26 @@
+//! The pieces on the board, as bitboards.
+//!
+//! Removing a piece uses XOR (`pieces ^= mask`) rather than AND-NOT
+//! (`pieces &= !mask`). Both clear a bit that is set, but XOR would *set* a
+//! bit that is clear, so the piece must really be there. In exchange XOR is
+//! one instruction instead of two, and the same XOR undoes itself.
+
 use crate::types::geometry::*;
 use crate::types::{Bitboard, PieceType, Side, Square};
 
-// Safe mode of removing something:  pieces =& !mask_of_a_thing to remove
-// Unsafe mode of removing something: pieces ^= mask_of_a_thing to remove
-// First one works, second one is faster, but can lead to bugs if you use it incorrectly, for example if the piece is not ther already
-
+/// Every piece on the board: one bitboard per piece type and colour, plus
+/// one per colour with all of that colour's pieces.
+///
+/// The per-colour bitboards are redundant (they are the OR of six piece
+/// bitboards) but are kept up to date on every change, because move
+/// generation asks "which squares hold my pieces?" all the time.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Board {
-    pub pieces: [Bitboard; PIECE_TYPES_NUM * 2], // 0-5 are white pieces, 6-11 are black pieces
-    pub occupancy: [Bitboard; 2],                // 0 is white occupancy, 1 is black occupancy
+    /// Indexed by [`Board::piece_index`]: 0 to 5 are White's pawn to king,
+    /// 6 to 11 are Black's.
+    pub pieces: [Bitboard; PIECE_TYPES_NUM * 2],
+    /// All of one side's pieces, indexed by side (0 = White, 1 = Black).
+    pub occupancy: [Bitboard; 2],
 }
 impl Default for Board {
     fn default() -> Self {
@@ -19,15 +31,20 @@ impl Default for Board {
     }
 }
 impl Board {
+    /// The squares holding pieces of this type and colour.
     #[inline(always)]
     pub fn get_bitboard_of(&self, pt: PieceType, side: Side) -> Bitboard {
         self.pieces[Self::piece_index(pt, side)]
     }
+    /// The same squares as [`Board::get_bitboard_of`], as a list.
     #[inline(always)]
     pub fn get_squares_of(&self, pt: PieceType, side: Side) -> Vec<Square> {
         let bitboard = self.get_bitboard_of(pt, side);
         Square::from_bitboard(bitboard)
     }
+    /// The piece on `square`, or `None` if it is empty. Checks the twelve
+    /// bitboards in turn, so it is slower than a bitboard test; it is used
+    /// when a move is made and for display, not in move generation.
     pub fn get_piece_at_square(&self, square: Square) -> Option<(PieceType, Side)> {
         self.pieces
             .iter()
@@ -43,6 +60,7 @@ impl Board {
                 (pt, side)
             })
     }
+    /// Puts a piece on `square`, which must be empty.
     #[inline(always)]
     pub fn add_piece(&mut self, square: Square, pt: PieceType, side: Side) {
         let piece_mask = square.get_mask();
@@ -50,7 +68,7 @@ impl Board {
 
         self.occupancy[side as usize] |= piece_mask;
     }
-    /// Removes a piece that must be on `square`.
+    /// Removes a piece that must be on `square` (see the module notes on XOR).
     #[inline]
     pub fn remove_piece(&mut self, square: Square, pt: PieceType, side: Side) {
         let piece_mask = square.get_mask();
@@ -59,7 +77,9 @@ impl Board {
 
         self.occupancy[side as usize] ^= piece_mask;
     }
-    // Cannot be used before calling the capture_piece function
+    /// Moves a piece from `from_square` to `to_square`. The piece must be on
+    /// `from_square` and `to_square` must be empty: remove a captured piece
+    /// first.
     pub fn move_piece(
         &mut self,
         from_square: Square,
@@ -79,10 +99,13 @@ impl Board {
         self.occupancy[side as usize] |= to_mask;
     }
 
+    /// True when any piece, of either colour, stands on `square`.
     #[inline(always)]
     pub fn is_square_occupied(&self, square: Square) -> bool {
         (self.occupancy[0] | self.occupancy[1]).contains(square)
     }
+    /// The index into [`Board::pieces`] for a piece type and colour:
+    /// the piece type's number, plus 6 for Black.
     #[inline(always)]
     pub fn piece_index(pt: PieceType, side: Side) -> usize {
         pt as usize + (side as usize * PIECE_TYPES_NUM)

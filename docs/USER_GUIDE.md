@@ -1,0 +1,222 @@
+# Drochess user guide
+
+How to build Drochess, play against it, and use its commands. For how it works
+inside, see [ARCHITECTURE.md](ARCHITECTURE.md); for the code, the
+[API docs](https://tymdrogin.github.io/drochess/drochess/).
+
+1. [Building](#1-building)
+2. [Running it](#2-running-it)
+3. [Using it in a chess GUI](#3-using-it-in-a-chess-gui)
+4. [UCI commands](#4-uci-commands)
+5. [Console commands](#5-console-commands)
+6. [Options](#6-options)
+
+## 1. Building
+
+You need **Rust** (stable) and **git**.
+
+- **Windows:** download and run `rustup-init.exe` from <https://rustup.rs>,
+  keeping the defaults. It asks to install the Visual Studio C++ build tools
+  if they are missing; say yes. Git is at <https://git-scm.com>.
+- **macOS and Linux:** run
+  `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`.
+
+Open a new terminal afterwards, so it finds `cargo`. Then:
+
+```sh
+git clone https://github.com/TymDrogin/drochess
+cd drochess
+cargo build --release
+```
+
+The engine is now at `target/release/drochess` (`drochess.exe` on Windows).
+Always use the `--release` build to play: the debug build is many times
+slower, because it skips optimisation and runs extra self-checks.
+
+Other useful commands:
+
+| Command | What it does |
+|---|---|
+| `cargo test` | Runs the tests (takes a few seconds) |
+| `cargo test -- --ignored` | Also runs the slow, deep perft tests |
+| `cargo doc --open` | Builds the API docs and opens them in a browser |
+| `cargo run --release -- bench` | Runs the speed test and exits |
+
+## 2. Running it
+
+```sh
+cargo run --release
+```
+
+or run the binary directly. Drochess prints nothing and waits for commands,
+one per line, as UCI engines do. Type `uci` to check it's alive, and `quit`
+to leave. Unknown lines are ignored, as the UCI protocol requires.
+
+A quick look:
+
+```text
+position startpos moves e2e4
+go
+info depth 4 score cp -100 nodes 54731 time 3 nps 13870012 pv d7d5
+bestmove d7d5
+```
+
+To play a game against it in the terminal, type `play` (see
+[section 5](#5-console-commands)).
+
+## 3. Using it in a chess GUI
+
+Drochess speaks **UCI**, the protocol nearly every chess program uses, so any
+UCI GUI can run it. Free ones include
+[Cute Chess](https://cutechess.com/),
+[Arena](http://www.playwitharena.de/) (Windows),
+[En Croissant](https://encroissant.org/) and
+[BanksiaGUI](https://banksiagui.com/).
+
+In the GUI, add a new UCI engine and point it at
+`target/release/drochess` (or `drochess.exe`). The GUI then shows the options
+from [section 6](#6-options) and lets you play against the engine or run
+engine matches.
+
+**Time controls:** Drochess doesn't manage its clock yet. Whatever time
+control the GUI sets, it searches 4 half-moves deep and answers, which takes
+at most about 50 ms per move. Time management is planned for after M8.
+
+## 4. UCI commands
+
+These are the standard commands a GUI sends. Drochess supports:
+
+| Command | What Drochess does |
+|---|---|
+| `uci` | Prints its name, author and options, then `uciok` |
+| `isready` | Prints `readyok` |
+| `ucinewgame` | Starts a new game: back to the starting position, and the previous game's positions are forgotten (they matter for repetitions) |
+| `position startpos [moves …]` | Sets the starting position, then plays the moves, written like `e2e4`, `e1g1` (castling) or `e7e8q` (promotion) |
+| `position fen <fen> [moves …]` | The same, from a FEN string |
+| `setoption name <name> value <value>` | Changes an option (section 6) |
+| `go [depth N]` | Searches `N` half-moves deep (4 if left out) and prints `bestmove`. Clock arguments such as `wtime` are accepted and ignored |
+| `stop` | Accepted; does nothing yet, since a search is short and can't be interrupted |
+| `quit` | Exits |
+
+Before `bestmove`, Drochess prints one `info` line:
+
+```text
+info depth 4 score cp -100 nodes 54731 time 3 nps 13870012 pv d7d5
+```
+
+| Field | Meaning |
+|---|---|
+| `depth` | Half-moves searched |
+| `score cp` | Evaluation in centipawns (100 = one pawn) for the side to move; `score mate N` means mate in N moves (negative: being mated) |
+| `nodes` | Positions visited |
+| `time` | Milliseconds taken |
+| `nps` | Nodes per second |
+| `pv` | The move it chose |
+
+Problems are reported as `info string …` lines, such as
+`info string Illegal move: e2e5` or `info string No such option: Hash`. An
+illegal move or a bad FEN leaves the position as it was.
+
+## 5. Console commands
+
+Extra commands for people rather than GUIs, in the style of Stockfish.
+
+### `d`: show the board
+
+```text
+position startpos moves e2e4 e7e5
+d
+ +---+---+---+---+---+---+---+---+
+ | r | n | b | q | k | b | n | r | 8
+ +---+---+---+---+---+---+---+---+
+ | p | p | p | p |   | p | p | p | 7
+ …
+ | R | N | B | Q | K | B | N | R | 1
+ +---+---+---+---+---+---+---+---+
+   a   b   c   d   e   f   g   h
+
+White castling rights: Kingside and Queenside
+Black castling rights: Kingside and Queenside
+Half move clock: 0
+Full move counter: 2
+Side to move: White
+
+Fen: rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2
+Key: 11DCFBB74711D25D
+Checkers:
+```
+
+Upper case is White, lower case is Black. `Key` is the position's Zobrist
+hash, and `Checkers` lists the pieces giving check, if any.
+
+### `perft N` (or `go perft N`): count moves
+
+Counts every position reachable in `N` half-moves, split by first move, as
+Stockfish's `go perft` does. It's the standard test of move generation: the
+totals for well-known positions are published, and comparing the per-move
+lines with another engine finds the move where they differ.
+
+```text
+position startpos
+perft 4
+a2a3: 8457
+…
+g1h3: 8881
+
+Nodes searched: 197281
+Time: 6 ms (32880166 nodes per second)
+```
+
+### `bench [depth]`: speed test
+
+Searches 49 standard test positions (Stockfish's list) at depth 5, or the
+depth given, and prints:
+
+```text
+===========================
+Total time (ms) : 409
+Nodes searched  : 3388479
+Nodes/second    : 8282275
+```
+
+The node count is the same on every computer, so it shows whether a change
+altered the search; nodes per second measures speed. `drochess bench [depth]`
+on the command line does the same and exits.
+
+### `play [white|black]`: play in the terminal
+
+Starts a game from the current position with you on the given side (White if
+left out). Type your moves like `e2e4`; the engine answers and shows the
+board after each move:
+
+```text
+play
+…board…
+Your move:
+e2e4
+Engine plays c7c5
+…board…
+Your move:
+```
+
+An illegal move gets `Illegal move: e2e5. Your move:`. The game ends with
+checkmate, stalemate, threefold repetition or the 50-move rule, and says so.
+UCI commands still work during a game, so `d` shows the board and `quit`
+exits.
+
+## 6. Options
+
+Set with `setoption name <name> value <value>`; a GUI shows them in the
+engine's settings.
+
+| Option | Type | Default | What it does |
+|---|---|---|---|
+| `Seed` | number, 0 to 2147483647 | 0 | When several moves are equally good, Drochess picks one at random, so games vary. A seed other than 0 makes those choices repeatable: the same seed and moves give the same game. 0 means a new random seed each run. |
+| `AlphaBeta` | true/false | true | Alpha-beta pruning in the search. Off gives the same moves and scores but visits many more positions; it is there to compare the two. |
+
+Example:
+
+```text
+setoption name Seed value 7
+setoption name AlphaBeta value false
+```

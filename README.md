@@ -10,13 +10,21 @@ Every module does exactly what you would expect it to do.
 
 The plan for finishing the engine is in [docs/ROADMAP.md](docs/ROADMAP.md), and the
 design decisions behind it are in [docs/DECISIONS.md](docs/DECISIONS.md).
+How the engine works inside is explained in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Release `v0.1.0` is the engine as I first wrote it by hand.
+
+The API documentation is online at <https://tymdrogin.github.io/drochess/>,
+rebuilt after every merge into `dev`.
 
 ## Status
 
-Release `v0.3.0` ("searches") speaks UCI, so it runs in any chess GUI
-(Cute Chess, Arena) or match tool, and it looks 4 half-moves ahead to pick
-its move.
+Release `v0.4.0` ("documented") is `v0.3.0`'s engine, fully documented. It
+speaks UCI, so it runs in any chess GUI (Cute Chess, Arena) or match tool,
+and it looks 4 half-moves ahead to pick its move.
+
+- **Documentation**: the [user guide](docs/USER_GUIDE.md) (building, GUIs,
+  every command and option), the [architecture guide](docs/ARCHITECTURE.md)
+  (how it works inside) and the [API docs](https://tymdrogin.github.io/drochess/).
 
 - **Position**: bitboards, castling rights, en passant, Zobrist hashing, FEN in and out.
 - **Move generation**: fully legal, checked with perft on the six standard
@@ -67,6 +75,7 @@ cargo run --release
 
 Then type UCI commands, for example `position startpos moves e2e4`, `d`, `go`
 or `play`. In a GUI, add `target/release/drochess` as a UCI engine.
+The [user guide](docs/USER_GUIDE.md) explains every command and option.
 
 ### Tests
 
@@ -74,7 +83,7 @@ or `play`. In a GUI, add `target/release/drochess` as a UCI engine.
 cargo test
 ```
 
-Benchmarks (`bench`) are planned for milestone M5.
+Speed test: `cargo run --release -- bench`.
 
 ## Contributing
 

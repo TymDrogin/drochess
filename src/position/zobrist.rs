@@ -74,8 +74,17 @@ const fn generate_keys() -> ZobristKeys {
     keys
 }
 
+/// The keys, generated once at compile time by `generate_keys`.
 pub static KEYS: ZobristKeys = generate_keys();
 
+/// Computes Zobrist hashes.
+///
+/// The hash of a position is the XOR of the keys of everything in it. XOR
+/// undoes itself, so when a move changes one feature, the hash is updated by
+/// XOR-ing that feature's old key out and its new key in, a few operations
+/// instead of a full recompute: `make_move` does exactly that. [`Zobrist::hash`]
+/// computes it from scratch, for FEN reading and to check the updates in tests.
+/// See <https://www.chessprogramming.org/Zobrist_Hashing>.
 pub struct Zobrist;
 impl Zobrist {
     /// Computes the hash of a position from scratch.

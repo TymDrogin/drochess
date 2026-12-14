@@ -12,6 +12,7 @@ use crate::types::*;
 use core::str;
 use thiserror::Error;
 
+/// The standard starting position.
 pub const DEFAULT_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 // This constants used to parse fen string
@@ -53,22 +54,32 @@ const EN_PASSANT: usize = 3;
 const HALF_MOVE_CLOCK: usize = 4;
 const FULL_MOVE_COUNTER: usize = 5;
 
+/// Why a FEN string could not be read. Each variant names the field that
+/// was wrong; the six space-separated fields are, in order: pieces, side to
+/// move, castling rights, en passant square, half-move clock, move number.
 #[derive(Error, Debug)]
 #[allow(dead_code)]
 pub enum FenError {
+    /// The string does not have exactly six fields; holds how many it has.
     #[error("FEN stiring given has invalid number of elements of `{0}`, expected 6")]
     InvalidNumOfElements(usize),
 
+    /// The piece layout (field 1) is wrong; holds a description.
     #[error("Error in 1 part of FEN: `{0}` ")]
     PieceLayout(String),
+    /// The side to move (field 2) is not `w` or `b`.
     #[error("Error in 2 part of FEN:  Colors")]
     StartingSide,
+    /// The castling rights (field 3) are not `-` or letters from `KQkq`.
     #[error("Error in 3 part of FEN:  Castling rights")]
     CastlingRights,
+    /// The en passant square (field 4) is not `-` or a square name.
     #[error("Error in 4 part of FEN:  En passant field")]
     EnPassant,
+    /// The half-move clock (field 5) is not a number in range.
     #[error("Error in 5 part of FEN: : Half-move clock")]
     HalfMoveClock,
+    /// The move number (field 6) is not a number in range.
     #[error("Error in 6 part of FEN:  Full-move number")]
     FullMoveCounte,
 }

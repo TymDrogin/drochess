@@ -6,6 +6,7 @@ use crate::types::Side;
 /// The start of a `position` command: which position the moves start from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartingPosition {
+    /// `startpos`: the standard starting position.
     StartPos,
     /// The FEN text as sent, checked later by `Position::from_fen`.
     Fen(String),
@@ -14,26 +15,37 @@ pub enum StartingPosition {
 /// One line of UCI input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
+    /// `uci`: the GUI asks the engine to identify itself and list its options.
     Uci,
+    /// `isready`: the GUI waits for `readyok` before going on.
     IsReady,
+    /// `ucinewgame`: the next position is from a new game.
     UciNewGame,
     /// `position startpos|fen <fen> [moves <m1> <m2> …]`. Moves are kept as
     /// text and checked against the legal moves when they are played.
     Position {
+        /// Where the moves start from.
         start: StartingPosition,
+        /// The moves played since, in UCI notation (`e2e4`).
         moves: Vec<String>,
     },
     /// `setoption name <name> [value <value>]`. Both may contain spaces.
     SetOption {
+        /// The option's name.
         name: String,
+        /// The new value; `None` for button options, which have none.
         value: Option<String>,
     },
     /// `go [depth N]`. The clock arguments (`wtime`, `movetime` and the
     /// rest) are ignored: the search runs to a fixed depth (roadmap, "After M8").
     Go {
+        /// How many moves deep to search; `None` means the default depth.
         depth: Option<u8>,
     },
+    /// `stop`: end the search now. The search is not interruptible yet, so
+    /// this does nothing.
     Stop,
+    /// `quit`: exit the program.
     Quit,
     /// Debug: `d` shows the board, its FEN, hash and the pieces giving check.
     Display,

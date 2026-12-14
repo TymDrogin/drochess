@@ -1,0 +1,60 @@
+# Builds the API docs with `cargo doc` and publishes them to GitHub Pages
+# (roadmap M7.4). Runs on every push to dev, that is after every merged pull
+# request, so the site always shows the latest code. It can also be started
+# by hand from the Actions tab ("Run workflow").
+#
+# One-time setup on GitHub:
+# - Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# - Settings → Environments → github-pages → Deployment branches and tags:
+#   add `dev` (by default only `main` may deploy).
+name: Docs
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+# Only the deploy job may write to Pages.
+permissions:
+  contents: read
+
+# A newer run replaces one still waiting, but never cancels a deploy midway.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Any rustdoc warning (such as a broken link) fails the build.
+      - run: cargo doc --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+      # cargo doc puts the crate under drochess/; send visitors of the site's
+      # root there.
+      - run: echo '<meta http-equiv="refresh" content="0; url=drochess/index.html">' > target/doc/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: target/doc
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
