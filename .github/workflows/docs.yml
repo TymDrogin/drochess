@@ -1,14 +1,17 @@
 # Builds the API docs with `cargo doc` and publishes them to GitHub Pages
-# (roadmap M7.4). Runs on every push to main, which happens at each release,
-# and can be started by hand from the Actions tab ("Run workflow").
+# (roadmap M7.4). Runs on every push to dev, that is after every merged pull
+# request, so the site always shows the latest code. It can also be started
+# by hand from the Actions tab ("Run workflow").
 #
-# One-time setup on GitHub: Settings → Pages → Build and deployment →
-# Source: "GitHub Actions".
+# One-time setup on GitHub:
+# - Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# - Settings → Environments → github-pages → Deployment branches and tags:
+#   add `dev` (by default only `main` may deploy).
 name: Docs
 
 on:
   push:
-    branches: [main]
+    branches: [dev]
   workflow_dispatch:
 
 # Only the deploy job may write to Pages.

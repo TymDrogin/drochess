@@ -149,7 +149,8 @@ Written once the code has settled and before the engine goes on Lichess (D28).
    - console commands (`d`, `perft`, `bench`, `play`)
    - UCI options
 4. **Published API docs**: a GitHub Actions job builds `cargo doc` and
-   publishes it to GitHub Pages on every merge to `main`.
+   publishes it to GitHub Pages on every merge to `dev`, so the
+   site always matches the latest code.
 
 ## M8: Lichess → release **v1.0.0**
 
