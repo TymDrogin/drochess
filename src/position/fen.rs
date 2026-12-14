@@ -240,8 +240,8 @@ fn get_half_move_clock(s: &str) -> Result<u8, FenError> {
         Err(_) => Err(FenError::HalfMoveClock),
     }
 }
-fn get_full_move_count(s: &str) -> Result<u8, FenError> {
-    match s.parse::<u8>() {
+fn get_full_move_count(s: &str) -> Result<u16, FenError> {
+    match s.parse::<u16>() {
         Ok(x) => Ok(x),
         Err(_) => Err(FenError::FullMoveCounte),
     }
