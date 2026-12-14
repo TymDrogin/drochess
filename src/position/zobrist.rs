@@ -2,9 +2,9 @@ use once_cell::sync::Lazy;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
-use crate::gamestate::board::*;
-use crate::gamestate::constants::*;
-use crate::gamestate::*;
+use crate::position::board::*;
+use crate::position::constants::*;
+use crate::position::*;
 use crate::types::*;
 use castling_rights::CastlingSide;
 
@@ -24,7 +24,7 @@ static EN_PASSANT_HASHES: Lazy<[u64; BOARD_SIDE_LENGTH]> =
 pub struct Zobrist;
 impl Zobrist {
     // Note that this function generetes always a new hash, incremental hash updates will be added soon
-    pub fn hash(game: &Gamestate) -> u64 {
+    pub fn hash(game: &Position) -> u64 {
         let mut hash: u64 = 0;
         // xor all pieces
 

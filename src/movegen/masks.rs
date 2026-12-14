@@ -1,6 +1,6 @@
 use crate::{
-    gamestate::constants::{BOARD_NUM_OF_SQUARES, BOARD_SIDE_LENGTH, SIDE_NUM},
     movegen::constants::*,
+    position::constants::{BOARD_NUM_OF_SQUARES, BOARD_SIDE_LENGTH, SIDE_NUM},
     types::*,
 };
 

@@ -1,4 +1,4 @@
-use crate::gamestate::constants::*;
+use crate::position::constants::*;
 use crate::types::{Bitboard, PieceType, Side, Square};
 
 // Safe mode of removing something:  pieces =& !mask_of_a_thing to remove
