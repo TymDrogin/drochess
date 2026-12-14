@@ -8,7 +8,7 @@ is measured" in that file.
     python3 scripts/measure.py "M5: measuring" --write        # inserts the rows into PROGRESS.md
 
 `--old` names the previous row's build (default: the latest version tag).
-Its bench runs next to this build's, on the same machine, so the two speeds
+Its bench and `perft 6` run next to this build's, on the same machine, so the speeds
 can be compared; an old build without `bench` is skipped. The PR count is
 the pull requests merged since that tag.
 
@@ -76,6 +76,20 @@ def best_bench(binary, runs=3):
     if None in results:
         return None
     return results[0][0], max(nps for _, nps in results)
+
+
+def perft_speed(binary):
+    """Nodes per second of start-position `perft 6`, or None if the build
+    has no `perft` command (before M4)."""
+    out = run(binary, input="perft 6\nquit\n", timeout=600).stdout
+    nps = re.search(r"\((\d+) nodes per second\)", out)
+    return int(nps.group(1)) if nps else None
+
+
+def best_perft_speed(binary, runs=3):
+    """The fastest of a few `perft 6` runs, or None without `perft`."""
+    results = [perft_speed(binary) for _ in range(runs)]
+    return None if None in results else max(results)
 
 
 def binary_size():
@@ -213,7 +227,11 @@ def main():
     print("Bench, size and memory...", flush=True)
     os.makedirs("target/match", exist_ok=True)
     new_bench = best_bench(BINARY)
-    old_bench = best_bench(build_ref(old_ref))
+    old_binary = build_ref(old_ref)
+    old_bench = best_bench(old_binary)
+    print("Perft...", flush=True)
+    new_perft = best_perft_speed(BINARY)
+    old_perft = best_perft_speed(old_binary)
     size, stripped = binary_size()
     memory = peak_memory_mb()
     print("Tests, clippy and line counts...", flush=True)
@@ -231,7 +249,8 @@ def main():
     nodes, nps = new_bench
     speed = f"{nps / 1e6:.1f} M ({thousands(nodes)} nodes)"
     date = datetime.date.today().isoformat()
-    engine_row = (f"| {args.label} | {date} | {speed} | {strength} | "
+    movegen = f"{new_perft / 1e6:.0f} M"
+    engine_row = (f"| {args.label} | {date} | {speed} | {movegen} | {strength} | "
                   f"{size} KB ({stripped} KB stripped) | {memory:.1f} MB |")
     tests_text = thousands(passed) + (f" (+{ignored} ignored)" if ignored else "")
     code_row = (f"| {args.label} | {merged_prs(old_ref)} | {thousands(engine_code)} | "
@@ -247,6 +266,10 @@ def main():
               f"{thousands(nps)} nodes/s ({change:+.1f}%), {same} node count")
     else:
         print(f"\n{old_ref} has no bench command, so there is no speed to compare.")
+    if old_perft:
+        change = (new_perft / old_perft - 1) * 100
+        print(f"Perft 6 vs {old_ref} on this machine: {thousands(old_perft)} → "
+              f"{thousands(new_perft)} nodes/s ({change:+.1f}%)")
     if args.write:
         write_rows(engine_row, code_row)
         print(f"Rows added to {PROGRESS}.")
