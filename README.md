@@ -1,59 +1,68 @@
 # Drochess chess engine
 
 Drochess is a chess engine I am working on in my free time.
-The engine is fully implemented in rust, and aims to be simple in design and fast.
-I am trying use most of the conventional tecnics for developing an engine while 
-maintaining the clarity of the design and using as many nice developer features rust has to offer as possible.
+The engine is fully implemented in Rust, and aims to be simple in design and fast.
+I am trying to use most of the conventional techniques for developing an engine while
+maintaining the clarity of the design and using as many nice developer features Rust has to offer as possible.
 
-If you are intrested in contributing, please do it.
-Every module does exaclty what you whould expect it to do, and some features that has no defined category are located in utils.
+If you are interested in contributing, please do.
+Every module does exactly what you would expect it to do.
 
-## Features
+The plan for finishing the engine is in [docs/ROADMAP.md](docs/ROADMAP.md), and the
+design decisions behind it are in [docs/DECISIONS.md](docs/DECISIONS.md).
+Release `v0.1.0` is the engine as I first wrote it by hand.
 
-- **Game States**: Full implementation of game states.
-- **FEN Processor**: Parse and process FEN strings to initialize the board state.
-- **Display**: Nicely formatted board and moves display in the console.
-- **Movegen**: Bitboard based movegen. I am using rayon whenever it is possible, but performance of it is yet to be tested.
+## Status
 
-## Libraries 
+- **Game state**: bitboard board representation, castling rights, Zobrist hashing.
+- **FEN processor**: parses FEN strings into a game state.
+- **Display**: board and moves printed in the console.
+- **Move generation**: bitboard based, work in progress (precomputed attack tables;
+  castling is wired in, the other pieces are being finished).
+- **Not yet**: search, evaluation, UCI. See the roadmap.
 
-- **Rayon**: Easy to use parallelization framework that is used a lot in the move generation.
-- **Thiserror**: Easy errors.
-- **Rand**: Self-explanatory.
-- **lazy_static**: A macro for defining lazily evaluated statics. Used mostly for lookup tables etc.
+## Libraries
 
+- **thiserror**: easy errors.
+- **rand**: random numbers for the Zobrist keys.
+- **once_cell**: lazily initialised statics, used for lookup tables.
 
-## Getting Started
+## Getting started
 
 ### Prerequisites
 
-- [Rust](https://www.rust-lang.org/tools/install) - Make sure you have Rust installed on your system.
+- [Rust](https://www.rust-lang.org/tools/install)
 
 ### Installation
 
 1. Clone the repository:
     ```sh
-    git clone https://github.com/TymDrogin/rusty-chess-engine/
+    git clone https://github.com/TymDrogin/drochess
     ```
 2. Navigate to the project directory:
     ```sh
-    cd rusty-chess-engine
+    cd drochess
     ```
 3. Build the project:
     ```sh
     cargo build
     ```
 
-### Running the Engine
+### Running the engine
 
-After building the project, you can run the chess engine using:
 ```sh
 cargo run
 ```
 
-Unit test can be run using:
+### Tests
+
 ```sh
 cargo test
 ```
 
-Becnhmarks are not yet implemented, howewer they are planed.
+Benchmarks are not yet implemented, however they are planned.
+
+## Contributing
+
+Every change goes through a pull request into `dev`. CI must pass: build, tests,
+clippy and `cargo fmt --check`, so run `cargo fmt` before committing.

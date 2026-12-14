@@ -74,7 +74,7 @@ fn generate_pieces_hashes(seed: u64) -> [[u64; PIECE_TYPES_NUM * 2]; BOARD_NUM_O
     while i < BOARD_NUM_OF_SQUARES {
         let mut j = 0;
         while j < PIECE_TYPES_NUM * 2 {
-            let hash = rng.gen();
+            let hash = rng.random();
             array[i][j] = hash;
             j += 1;
         }
@@ -88,7 +88,7 @@ fn generate_side_hashes(seed: u64) -> [u64; SIDE_NUM] {
 
     let mut i = 0;
     while i < SIDE_NUM {
-        let hash = rng.gen();
+        let hash = rng.random();
         array[i] = hash;
         i += 1;
     }
@@ -100,7 +100,7 @@ fn generate_castling_hashes(seed: u64) -> [u64; CASTLING_CONFIGURATIONS_NUM] {
 
     let mut i = 0;
     while i < CASTLING_CONFIGURATIONS_NUM {
-        let hash = rng.gen();
+        let hash = rng.random();
         array[i] = hash;
         i += 1;
     }
@@ -112,7 +112,7 @@ fn generate_enpassant_hashes(seed: u64) -> [u64; BOARD_SIDE_LENGTH] {
 
     let mut i = 0;
     while i < BOARD_SIDE_LENGTH {
-        let hash = rng.gen();
+        let hash = rng.random();
         array[i] = hash;
         i += 1;
     }
