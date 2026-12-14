@@ -29,7 +29,7 @@ pub enum Command {
         value: Option<String>,
     },
     /// `go [depth N]`. The clock arguments (`wtime`, `movetime` and the
-    /// rest) are ignored until time management arrives in M6.3.
+    /// rest) are ignored: the search runs to a fixed depth (roadmap, "After M8").
     Go {
         depth: Option<u8>,
     },

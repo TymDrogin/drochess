@@ -102,8 +102,8 @@ pub fn bench(depth: u8, config: &EngineConfig, out: &mut impl Write) -> io::Resu
     let mut rng = fastrand::Rng::with_seed(BENCH_SEED);
     let start = Instant::now();
     for (i, line) in POSITIONS.iter().enumerate() {
-        let position = parse_bench_line(line);
-        let count = search(&position, depth, config, &mut rng).nodes;
+        let (position, history) = parse_bench_line(line);
+        let count = search(&position, &history, depth, config, &mut rng).nodes;
         nodes += count;
         writeln!(
             out,
@@ -124,8 +124,10 @@ pub fn bench(depth: u8, config: &EngineConfig, out: &mut impl Write) -> io::Resu
     Ok(result)
 }
 
-/// One bench line: a FEN, optionally followed by `moves …`.
-fn parse_bench_line(line: &str) -> crate::position::Position {
+/// One bench line: a FEN, optionally followed by `moves …`. Returns the
+/// position and the keys of the positions the moves passed through, so a
+/// line can set up a repetition.
+fn parse_bench_line(line: &str) -> (crate::position::Position, Vec<u64>) {
     let (fen, moves) = match line.split_once(" moves ") {
         Some((fen, moves)) => (fen, moves.split_whitespace().map(String::from).collect()),
         None => (line, Vec::new()),
@@ -148,7 +150,7 @@ mod tests {
     #[test]
     fn stalemates_have_no_moves() {
         for line in &POSITIONS[47..] {
-            let position = parse_bench_line(line);
+            let (position, _) = parse_bench_line(line);
             assert!(crate::movegen::legal_moves(&position).is_empty(), "{line}");
         }
     }

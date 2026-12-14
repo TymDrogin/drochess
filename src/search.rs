@@ -18,6 +18,11 @@
 //! opponent won't come here, so how much better it gets doesn't matter. The
 //! score at the root is exactly what plain negamax finds, with far fewer
 //! nodes. Turning the `AlphaBeta` option off never cuts off: plain negamax.
+//!
+//! Draws (D20): a position that repeats one earlier in the game or in the
+//! search line, or that reaches the 50-move rule, scores 0. Counting the
+//! first repeat as a draw, as Stockfish does inside its search, is enough:
+//! if repeating is good for one side once, it will be again.
 
 use crate::config::EngineConfig;
 use crate::eval::{evaluate, Score};
@@ -49,15 +54,18 @@ pub struct SearchResult {
 }
 
 /// Searches `pos` to `depth` half-moves (at least 1) and returns the best
-/// move. When several moves share the best score, `rng` picks one of them,
-/// so games vary while the `Seed` option can still replay them.
+/// move. `history` holds the Zobrist keys of the game's earlier positions,
+/// oldest first, for repetitions. When several moves share the best score,
+/// `rng` picks one of them, so games vary while the `Seed` option can still
+/// replay them.
 pub fn search(
     pos: &Position,
+    history: &[u64],
     depth: u8,
     config: &EngineConfig,
     rng: &mut fastrand::Rng,
 ) -> SearchResult {
-    let mut searcher = Searcher::new(config);
+    let mut searcher = Searcher::new(config, history);
     let (score, best_moves) = searcher.best_moves(pos, depth.max(1));
     SearchResult {
         best_move: (!best_moves.is_empty()).then(|| best_moves[rng.usize(..best_moves.len())]),
@@ -66,18 +74,40 @@ pub fn search(
     }
 }
 
-/// The state of one search: the settings it reads and the nodes counted.
+/// The state of one search: the settings it reads, the nodes counted, and
+/// the keys of every position before the current one: the game's, then the
+/// search line's, which grows and shrinks as the search goes down and up.
 struct Searcher {
     alpha_beta: bool,
     nodes: u64,
+    history: Vec<u64>,
 }
 
 impl Searcher {
-    fn new(config: &EngineConfig) -> Self {
+    fn new(config: &EngineConfig, history: &[u64]) -> Self {
         Self {
             alpha_beta: config.alpha_beta,
             nodes: 0,
+            history: history.to_vec(),
         }
+    }
+
+    /// Searches the position after `m` from the view of the side that moved:
+    /// the child's score, negated. `pos` goes on the history for the
+    /// child's repetition check.
+    fn search_move(
+        &mut self,
+        pos: &Position,
+        m: Move,
+        depth: u8,
+        ply: Score,
+        alpha: Score,
+        beta: Score,
+    ) -> Score {
+        self.history.push(pos.zobrist_key);
+        let score = -self.negamax(&pos.make_move(m), depth - 1, ply + 1, -beta, -alpha);
+        self.history.pop();
+        score
     }
 
     /// The root of the search: the best score and every move that reaches it,
@@ -98,7 +128,7 @@ impl Searcher {
             } else {
                 -INFINITY
             };
-            let score = -self.negamax(&pos.make_move(m), depth - 1, 1, -INFINITY, -alpha);
+            let score = self.search_move(pos, m, depth, 0, alpha, INFINITY);
             if score > best_score {
                 best_score = score;
                 best_moves.clear();
@@ -130,6 +160,17 @@ impl Searcher {
         beta: Score,
     ) -> Score {
         self.nodes += 1;
+        if pos.repetitions(&self.history) > 0 {
+            return 0;
+        }
+        if pos.fifty_move_rule_reached() {
+            // A mate on the 100th half-move still wins.
+            return if legal_moves(pos).is_empty() {
+                no_moves_score(pos, ply)
+            } else {
+                0
+            };
+        }
         if depth == 0 {
             return evaluate(pos);
         }
@@ -140,7 +181,7 @@ impl Searcher {
         let mut best = -INFINITY;
         for m in moves {
             // The child's window is ours flipped: its alpha is our -beta.
-            let score = -self.negamax(&pos.make_move(m), depth - 1, ply + 1, -beta, -alpha);
+            let score = self.search_move(pos, m, depth, ply, alpha, beta);
             best = best.max(score);
             alpha = alpha.max(score);
             if self.alpha_beta && alpha >= beta {
@@ -180,6 +221,7 @@ mod tests {
     fn search_fen(fen: &str, depth: u8) -> SearchResult {
         search(
             &Position::from_fen(fen).unwrap(),
+            &[],
             depth,
             &EngineConfig::default(),
             &mut fastrand::Rng::with_seed(1),
@@ -240,7 +282,7 @@ mod tests {
         // With no pruning, the search visits every position up to its
         // depth: the perft counts at depths 1, 2 and 3 added together.
         let pos = Position::from_fen(crate::position::DEFAULT_FEN).unwrap();
-        let mut searcher = Searcher::new(&without_alpha_beta());
+        let mut searcher = Searcher::new(&without_alpha_beta(), &[]);
         searcher.best_moves(&pos, 3);
         assert_eq!(searcher.nodes, 20 + 400 + 8_902);
     }
@@ -260,8 +302,8 @@ mod tests {
         for fen in positions {
             let pos = Position::from_fen(fen).unwrap();
             for depth in 1..=3 {
-                let mut plain = Searcher::new(&without_alpha_beta());
-                let mut pruned = Searcher::new(&EngineConfig::default());
+                let mut plain = Searcher::new(&without_alpha_beta(), &[]);
+                let mut pruned = Searcher::new(&EngineConfig::default(), &[]);
                 assert_eq!(
                     plain.best_moves(&pos, depth),
                     pruned.best_moves(&pos, depth),
@@ -285,5 +327,57 @@ mod tests {
         assert_eq!(mate_in(-(MATE - 2)), Some(-1));
         assert_eq!(mate_in(-MATE), Some(0));
         assert_eq!(mate_in(500), None);
+    }
+
+    /// Searches `fen` after playing `moves`, with the game history they make.
+    fn search_after(fen: &str, moves: &[&str], depth: u8) -> SearchResult {
+        let mut pos = Position::from_fen(fen).unwrap();
+        let mut history = Vec::new();
+        for text in moves {
+            let m = legal_moves(&pos)
+                .into_iter()
+                .find(|m| m.to_uci() == *text)
+                .unwrap();
+            history.push(pos.zobrist_key);
+            pos = pos.make_move(m);
+        }
+        let mut rng = fastrand::Rng::with_seed(1);
+        search(&pos, &history, depth, &EngineConfig::default(), &mut rng)
+    }
+
+    #[test]
+    fn the_losing_side_repeats_to_draw() {
+        // Black is a rook down. After Kh8 Kg6 Kg8 Kh6, Black's Kh8 repeats
+        // the first position and draws: the best Black can get.
+        let fen = "6k1/8/7K/8/8/8/8/R7 b - - 0 1";
+        let result = search_after(fen, &["g8h8", "h6g6", "h8g8", "g6h6"], 2);
+        assert_eq!(result.best_move.unwrap().to_uci(), "g8h8");
+        assert_eq!(result.score, 0);
+    }
+
+    #[test]
+    fn the_winning_side_avoids_repeating() {
+        // The same line, a move earlier: White, a rook up, won't play Kh6,
+        // which would let Black repeat.
+        let fen = "6k1/8/7K/8/8/8/8/R7 b - - 0 1";
+        let result = search_after(fen, &["g8h8", "h6g6", "h8g8"], 2);
+        assert_ne!(result.best_move.unwrap().to_uci(), "g6h6");
+        assert!(result.score > 0);
+    }
+
+    #[test]
+    fn the_fifty_move_rule_scores_a_draw() {
+        // White is a queen up, but any move other than a capture or pawn
+        // move reaches 100 half-moves.
+        let result = search_fen("4k3/8/8/8/8/8/8/3QK3 w - - 99 80", 2);
+        assert_eq!(result.score, 0);
+    }
+
+    #[test]
+    fn mate_on_the_hundredth_half_move_still_wins() {
+        // Ra8# comes with the clock at 99: the mate counts.
+        let result = search_fen("6k1/5ppp/8/8/8/8/8/R5K1 w - - 99 80", 2);
+        assert_eq!(result.best_move.unwrap().to_uci(), "a1a8");
+        assert_eq!(mate_in(result.score), Some(1));
     }
 }

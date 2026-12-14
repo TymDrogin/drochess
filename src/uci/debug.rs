@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use super::Uci;
 use crate::movegen::{attackers_to, in_check, legal_moves, perft_divide};
-use crate::types::{PieceType, Side, Square};
+use crate::types::{Move, PieceType, Side, Square};
 
 impl Uci {
     /// `d`: the board, then its FEN, Zobrist key and the pieces giving check.
@@ -61,7 +61,7 @@ impl Uci {
         let legal = legal_moves(&self.position);
         match legal.into_iter().find(|m| m.to_uci() == text) {
             Some(m) => {
-                self.position = self.position.make_move(m);
+                self.play(m);
                 self.continue_game(out)
             }
             None => writeln!(out, "Illegal move: {text}. Your move:"),
@@ -74,18 +74,8 @@ impl Uci {
             return Ok(());
         };
         loop {
-            if legal_moves(&self.position).is_empty() {
-                // No legal move: checkmate if in check, otherwise stalemate.
-                // Draws by the 50-move rule and repetition come with D20.
-                if in_check(&self.position) {
-                    let winner = match self.position.side_to_move.opposite() {
-                        Side::White => "White",
-                        Side::Black => "Black",
-                    };
-                    writeln!(out, "Checkmate. {winner} wins.")?;
-                } else {
-                    writeln!(out, "Stalemate. Draw.")?;
-                }
+            if let Some(result) = self.game_result() {
+                writeln!(out, "{result}")?;
                 self.game = None;
                 return Ok(());
             }
@@ -94,10 +84,39 @@ impl Uci {
             }
             if let Some(m) = self.choose_move() {
                 writeln!(out, "Engine plays {}", m.to_uci())?;
-                self.position = self.position.make_move(m);
+                self.play(m);
                 writeln!(out, "{}", self.position)?;
             }
         }
+    }
+
+    /// Plays `m` in the game, remembering the position it leaves.
+    fn play(&mut self, m: Move) {
+        self.history.push(self.position.zobrist_key);
+        self.position = self.position.make_move(m);
+    }
+
+    /// How the game ends in the current position, or `None` if it goes on.
+    /// Mate comes first: a mate on the 50-move rule's last move counts.
+    fn game_result(&self) -> Option<String> {
+        let pos = &self.position;
+        if legal_moves(pos).is_empty() {
+            if !in_check(pos) {
+                return Some("Stalemate. Draw.".to_string());
+            }
+            let winner = match pos.side_to_move.opposite() {
+                Side::White => "White",
+                Side::Black => "Black",
+            };
+            return Some(format!("Checkmate. {winner} wins."));
+        }
+        if pos.repetitions(&self.history) >= 2 {
+            return Some("Threefold repetition. Draw.".to_string());
+        }
+        if pos.fifty_move_rule_reached() {
+            return Some("50-move rule. Draw.".to_string());
+        }
+        None
     }
 
     /// The square of the side to move's king, if it has one.
@@ -173,5 +192,26 @@ mod tests {
         let (uci, out) = run_lines(&["e2e4"]);
         assert_eq!(out, "");
         assert_eq!(uci.position.full_move_count, 1);
+    }
+
+    #[test]
+    fn play_ends_on_threefold_repetition() {
+        // Both knights out and back twice: the start position a third time.
+        let (uci, out) = run_lines(&[
+            "position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1",
+            "play black",
+            "f6g8",
+        ]);
+        assert!(out.ends_with("Threefold repetition. Draw.\n"), "{out}");
+        assert!(uci.game.is_none());
+    }
+
+    #[test]
+    fn play_ends_on_the_fifty_move_rule() {
+        let (_, out) = run_lines(&[
+            "position fen 4k3/8/8/8/8/8/8/R3K3 w - - 99 80",
+            "play black",
+        ]);
+        assert!(out.ends_with("50-move rule. Draw.\n"), "{out}");
     }
 }
