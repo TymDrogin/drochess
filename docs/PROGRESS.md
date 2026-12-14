@@ -6,6 +6,7 @@ One row per milestone or search feature (decision D23), so progress is visible o
 |---|---|---|---|---|---|---|
 | `v0.1.0` hand-written engine | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB | No search yet. Memory measured while running the demo in `main.rs`, since there is no `bench`. |
 | M1: restructure (no behaviour change) | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB | Code moved into `types`, `position` and `movegen`; `Bitboard` newtype. Same demo output and sizes as `v0.1.0`, so the newtype costs nothing. Memory measured on the demo, as above. |
+| M2: correct position | 2026-12-14 | 0 | 0 | 391 KB (320 KB stripped) | 2.0 MB | Castling rights as flag bits, en passant as `Option<Square>`, `u16` full-move counter, no parsing panics, Zobrist keys from one compile-time stream, `Position::to_fen`, display from White's side. The binary is smaller because `rand` and `once_cell` were removed. Memory measured on the demo, as above. |
 
 ## How each column is measured
 
