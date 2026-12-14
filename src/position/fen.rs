@@ -3,11 +3,11 @@
 use crate::position::{
     board::*,
     castling_rights::{CastlingRights, CastlingSide},
-    constants::*,
     make_move::en_passant_is_possible,
     zobrist::*,
     Position,
 };
+use crate::types::geometry::BOARD_SIDE_LENGTH;
 use crate::types::*;
 use core::str;
 use thiserror::Error;
@@ -196,7 +196,7 @@ fn get_board(s: &str) -> Result<Board, FenError> {
 
     let mut board = Board::default();
     for (rank_index, rank) in fen_ranks.iter().enumerate() {
-        if rank_index >= BOARD_SIDE_LENGTH as usize {
+        if rank_index >= BOARD_SIDE_LENGTH {
             return Err(FenError::PieceLayout(format!(
                 "Rank index value is more than 8, rank index = `{}`",
                 rank_index
@@ -205,7 +205,7 @@ fn get_board(s: &str) -> Result<Board, FenError> {
 
         let mut file_index: u8 = 0;
         for piece in rank.chars() {
-            if piece.is_digit(10) {
+            if piece.is_ascii_digit() {
                 let empty_squares = piece.to_digit(10).unwrap() as u8;
                 if !(1..=8).contains(&empty_squares) {
                     return Err(FenError::PieceLayout(format!(

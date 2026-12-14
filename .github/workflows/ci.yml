@@ -29,10 +29,8 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      # Warnings are reported but don't fail the job yet: the current code has
-      # about 90 of them, mostly dead code. Add `-- -D warnings` once the
-      # restructure (roadmap M1) has cleared them.
-      - run: cargo clippy --all-targets
+      # Any warning fails the job, so the count stays at zero.
+      - run: cargo clippy --all-targets -- -D warnings
 
   fmt:
     name: Formatting

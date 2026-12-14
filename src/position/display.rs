@@ -1,6 +1,7 @@
 //! Printing a position as a board with Unicode pieces.
 
-use crate::position::{constants::*, Position};
+use crate::position::Position;
+use crate::types::geometry::BOARD_SIDE_LENGTH;
 use crate::types::*;
 use std::fmt::{self, Display};
 

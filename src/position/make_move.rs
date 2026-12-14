@@ -3,7 +3,7 @@
 
 use super::zobrist::{Zobrist, KEYS};
 use super::{board::Board, Position};
-use crate::movegen::masks::PAWN_ATTACKS;
+use crate::types::attacks::PAWN_ATTACKS;
 use crate::types::*;
 
 impl Position {

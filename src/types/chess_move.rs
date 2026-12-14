@@ -1,5 +1,4 @@
 use crate::types::{PieceType, Square};
-use std::collections::HashMap;
 use std::fmt::{self, Display};
 
 const MOVE_TO_OFFSET: u16 = 6;
@@ -7,8 +6,6 @@ const FLAGS_OFFSET: u16 = 12;
 
 const PROMOTION_FLAG_MASK: u8 = 0b1000;
 const CAPTURE_FLAG_MASK: u8 = 0b0100;
-const SPECIAL1_FLAG_MASK: u8 = 0b0010;
-const SPECIAL2_FLAG_MASK: u8 = 0b0001;
 
 const PROMO_CAPTURE_FLAGS_MASK: u8 = PROMOTION_FLAG_MASK | CAPTURE_FLAG_MASK;
 
@@ -164,19 +161,13 @@ impl MoveFlags {
         })
     }
     pub fn get_promotion_piece(&self) -> Option<PieceType> {
-        match &self {
-            MoveFlags::QueenPromotion | MoveFlags::QueenPromoCapture => {
-                return Some(PieceType::Queen)
-            }
-            MoveFlags::KnightPromotion | MoveFlags::KnightPromoCapture => {
-                return Some(PieceType::Knight)
-            }
-            MoveFlags::BishopPromotion | MoveFlags::BishopPromoCapture => {
-                return Some(PieceType::Bishop)
-            }
-            MoveFlags::RookPromotion | MoveFlags::RookPromoCapture => return Some(PieceType::Rook),
-            _ => return None,
-        };
+        match self {
+            MoveFlags::QueenPromotion | MoveFlags::QueenPromoCapture => Some(PieceType::Queen),
+            MoveFlags::KnightPromotion | MoveFlags::KnightPromoCapture => Some(PieceType::Knight),
+            MoveFlags::BishopPromotion | MoveFlags::BishopPromoCapture => Some(PieceType::Bishop),
+            MoveFlags::RookPromotion | MoveFlags::RookPromoCapture => Some(PieceType::Rook),
+            _ => None,
+        }
     }
 }
 
@@ -189,31 +180,6 @@ impl Display for Move {
             self.decode().0.to_algebraic_notation(),
             self.decode().1.to_algebraic_notation()
         )?;
-
-        Ok(())
-    }
-}
-pub struct MoveDisplayWrapper(pub Vec<Move>);
-impl Display for MoveDisplayWrapper {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let mut grouped_moves: HashMap<String, Vec<&Move>> = HashMap::new();
-
-        writeln!(f)?;
-
-        for m in &self.0 {
-            grouped_moves
-                .entry(m.get_from_square().to_algebraic_notation())
-                .or_insert_with(Vec::new)
-                .push(m);
-        }
-
-        for (from, moves) in &grouped_moves {
-            writeln!(f, "From: {}", from)?;
-            for m in moves {
-                // Use the existing Display implementation for Move
-                writeln!(f, "- {}", m)?;
-            }
-        }
 
         Ok(())
     }
