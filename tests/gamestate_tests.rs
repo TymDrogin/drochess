@@ -82,19 +82,19 @@ mod tests {
         #[test]
         fn test_get_mask() {
             let sq = Square::new(0);
-            assert_eq!(sq.get_mask(), 1u64);
+            assert_eq!(sq.get_mask(), Bitboard::new(1u64));
 
             let sq = Square::new(1);
-            assert_eq!(sq.get_mask(), 1u64 << 1);
+            assert_eq!(sq.get_mask(), Bitboard::new(1u64 << 1));
 
             let sq = Square::new(63);
-            assert_eq!(sq.get_mask(), 1u64 << 63);
+            assert_eq!(sq.get_mask(), Bitboard::new(1u64 << 63));
         }
 
         #[test]
         fn test_get_squares_from_bitboard() {
             let bitboard = (1u64 << 0) | (1u64 << 5) | (1u64 << 63);
-            let squares = Square::from_bitboard(bitboard);
+            let squares = Square::from_bitboard(Bitboard::new(bitboard));
             let indices: Vec<u8> = squares.iter().map(|s| s.get_index() as u8).collect();
             assert_eq!(indices, vec![0, 5, 63]);
         }

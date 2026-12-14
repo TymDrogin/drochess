@@ -42,9 +42,7 @@ impl<'a> MoveGen<'a> {
             .game
             .board
             .get_bitboard_of(PieceType::Pawn, self.game.side_to_move);
-        let pawns = Square::from_bitboard(
-            pawns_mask & !CLEAR_7TH_OR_2ND_RANK[self.game.side_to_move as usize],
-        );
+        let pawns = pawns_mask & !CLEAR_7TH_OR_2ND_RANK[self.game.side_to_move as usize];
         let combined_occupancy = self.game.board.occupancy[0] | self.game.board.occupancy[1];
 
         // CLEAR THE RANK
@@ -54,8 +52,7 @@ impl<'a> MoveGen<'a> {
             let single_push_mask = PAWN_SINGLE_PUSHES[self.game.side_to_move as usize]
                 [sq.get_index()]
                 & !combined_occupancy;
-            if single_push_mask != 0 {
-                let target_square = Square::new(single_push_mask.trailing_zeros() as u8);
+            if let Some(target_square) = single_push_mask.lsb() {
                 self.moves
                     .push(Move::encode(sq, target_square, MoveFlags::Quiet));
             }
@@ -65,14 +62,14 @@ impl<'a> MoveGen<'a> {
             let double_push_mask = PAWN_DOUBLE_PUSHES[self.game.side_to_move as usize]
                 [sq.get_file() as usize]
                 & !combined_occupancy;
-            let can_double_push = single_push_mask != 0 && double_push_mask != 0;
+            let can_double_push =
+                single_push_mask.is_not_empty() && double_push_mask.is_not_empty();
             let is_on_start_rank = match self.game.side_to_move {
                 Side::White => sq.get_rank() == 1,
                 Side::Black => sq.get_rank() == 6,
             };
             if can_double_push && is_on_start_rank {
-                let target_mask = double_push_mask;
-                let target_square = Square::new(target_mask.trailing_zeros() as u8);
+                let target_square = double_push_mask.lsb().unwrap();
                 self.moves
                     .push(Move::encode(sq, target_square, MoveFlags::DoublePawnPush));
             }
@@ -87,11 +84,9 @@ impl<'a> MoveGen<'a> {
 
         for sq in knights {
             let attacks = KNIGHT_ATTACKS[sq.get_index() as usize];
-            let mut quiet_mask = attacks & !combined_occupancy;
+            let quiet_mask = attacks & !combined_occupancy;
 
-            while quiet_mask != 0 {
-                let target_square = Square::new(quiet_mask.trailing_zeros() as u8);
-                quiet_mask &= quiet_mask - 1; // Clear the least significant bit
+            for target_square in quiet_mask {
                 self.moves
                     .push(Move::encode(sq, target_square, MoveFlags::Quiet));
             }
@@ -106,15 +101,13 @@ impl<'a> MoveGen<'a> {
     fn generate_king_quiet_moves(&mut self) {
         let king_mask = self.game.board.pieces
             [PieceType::King as usize + (self.game.side_to_move as usize * PIECE_TYPES_NUM)];
-        let sq = Square::new(king_mask.trailing_zeros() as u8);
+        let sq = king_mask.lsb().unwrap();
 
         let combined_occupancy = self.game.board.occupancy[0] | self.game.board.occupancy[1];
         let attacks = KING_ATTACKS[sq.get_index() as usize];
-        let mut quiet_mask = attacks & !combined_occupancy;
+        let quiet_mask = attacks & !combined_occupancy;
 
-        while quiet_mask != 0 {
-            let target_square = Square::new(quiet_mask.trailing_zeros() as u8);
-            quiet_mask &= quiet_mask - 1; // Clear the least significant bit
+        for target_square in quiet_mask {
             self.moves
                 .push(Move::encode(sq, target_square, MoveFlags::Quiet));
         }
@@ -162,7 +155,7 @@ impl<'a> MoveGen<'a> {
             // Check if the squares between the king and rook are empty
             let empty_mask = CASTLING_KINGSIDE_OCCUPANCY_MASK[self.game.side_to_move as usize]
                 & combined_occupancy;
-            if empty_mask == 0 {
+            if empty_mask.is_empty() {
                 let king_start = CASTLING_KING_START_INDEX[self.game.side_to_move as usize];
                 let king_end = CASTLING_KING_KINGSIDE_END_INDEX[self.game.side_to_move as usize];
 
@@ -177,7 +170,7 @@ impl<'a> MoveGen<'a> {
             // Check if the squares between the king and rook are empty
             let empty_mask = CASTLING_QUEENSIDE_OCCUPANCY_MASK[self.game.side_to_move as usize]
                 & combined_occupancy;
-            if empty_mask == 0 {
+            if empty_mask.is_empty() {
                 let king_start = CASTLING_KING_START_INDEX[self.game.side_to_move as usize];
                 let king_end = CASTLING_KING_QUEENSIDE_END_INDEX[self.game.side_to_move as usize];
 

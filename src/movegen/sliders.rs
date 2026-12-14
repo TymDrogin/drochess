@@ -14,13 +14,13 @@ unsafe fn pext(x: u64, mask: u64) -> u64 {
 
 pub fn get_rook_attacks(square: Square, occupancy: Bitboard) -> Bitboard {
     let mask = ROOK_MASKS[square.get_index()];
-    let index = unsafe { pext(occupancy, mask) } as usize;
+    let index = unsafe { pext(occupancy.as_u64(), mask.as_u64()) } as usize;
     //ROOK_ATTACKS[square][index]
     todo!()
 }
 pub fn get_bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard {
     let mask = BISHOP_MASKS[square.get_index()];
-    let index = unsafe { pext(occupancy, mask) } as usize;
+    let index = unsafe { pext(occupancy.as_u64(), mask.as_u64()) } as usize;
     //BISHOP_ATTACKS[square][index]
     todo!()
 }
@@ -31,13 +31,13 @@ pub fn calculate_rook_attacks(square: Square, occupancy: Bitboard) -> Bitboard {
     let blocker_mask = ROOK_MASKS[square.get_index()];
     let occ = occupancy & blocker_mask;
 
-    let mut attack: Bitboard = 0;
+    let mut attack = Bitboard::EMPTY;
 
     // ─── NORTH (↑) ───
     for r in (rank + 1)..8 {
         let bb = Square::new_from_file_rank(file, r).get_mask();
         attack |= bb;
-        if bb & occ != 0 {
+        if (bb & occ).is_not_empty() {
             break;
         }
     }
@@ -46,7 +46,7 @@ pub fn calculate_rook_attacks(square: Square, occupancy: Bitboard) -> Bitboard {
     for r in (0..rank).rev() {
         let bb = Square::new_from_file_rank(file, r).get_mask();
         attack |= bb;
-        if bb & occ != 0 {
+        if (bb & occ).is_not_empty() {
             break;
         }
     }
@@ -55,7 +55,7 @@ pub fn calculate_rook_attacks(square: Square, occupancy: Bitboard) -> Bitboard {
     for f in (file + 1)..8 {
         let bb = Square::new_from_file_rank(f, rank).get_mask();
         attack |= bb;
-        if bb & occ != 0 {
+        if (bb & occ).is_not_empty() {
             break;
         }
     }
@@ -64,7 +64,7 @@ pub fn calculate_rook_attacks(square: Square, occupancy: Bitboard) -> Bitboard {
     for f in (0..file).rev() {
         let bb = Square::new_from_file_rank(f, rank).get_mask();
         attack |= bb;
-        if bb & occ != 0 {
+        if (bb & occ).is_not_empty() {
             break;
         }
     }
@@ -79,7 +79,7 @@ pub fn calculate_bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard
     let blocker_mask = BISHOP_MASKS[idx];
     let occ = occupancy & blocker_mask;
 
-    let mut attack: Bitboard = 0;
+    let mut attack = Bitboard::EMPTY;
 
     // ─── NORTH‑EAST (↗) ───
     {
@@ -88,7 +88,7 @@ pub fn calculate_bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard
         while f < 8 && r < 8 {
             let bb = Square::new_from_file_rank(f, r).get_mask();
             attack |= bb;
-            if bb & occ != 0 {
+            if (bb & occ).is_not_empty() {
                 break;
             }
             f += 1;
@@ -105,7 +105,7 @@ pub fn calculate_bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard
             r += 1;
             let bb = Square::new_from_file_rank(f, r).get_mask();
             attack |= bb;
-            if bb & occ != 0 {
+            if (bb & occ).is_not_empty() {
                 break;
             }
         }
@@ -120,7 +120,7 @@ pub fn calculate_bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard
             r -= 1;
             let bb = Square::new_from_file_rank(f, r).get_mask();
             attack |= bb;
-            if bb & occ != 0 {
+            if (bb & occ).is_not_empty() {
                 break;
             }
         }
@@ -135,7 +135,7 @@ pub fn calculate_bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard
             r -= 1;
             let bb = Square::new_from_file_rank(f, r).get_mask();
             attack |= bb;
-            if bb & occ != 0 {
+            if (bb & occ).is_not_empty() {
                 break;
             }
         }
