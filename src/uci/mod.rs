@@ -9,12 +9,14 @@
 //! thread so that `stop` can interrupt it, as in Stockfish.
 
 pub mod command;
+mod debug;
 
 use std::io::{self, BufRead, Write};
 
 use crate::config::{EngineConfig, OptionError};
 use crate::movegen::legal_moves;
 use crate::position::{Position, DEFAULT_FEN};
+use crate::types::{Move, Side};
 
 pub use command::{parse, Command, StartingPosition};
 
@@ -25,6 +27,8 @@ const ENGINE_AUTHOR: &str = "Tym Drogin";
 pub struct Uci {
     pub position: Position,
     pub config: EngineConfig,
+    /// The human's side while a `play` game is running.
+    pub game: Option<Side>,
 }
 
 impl Default for Uci {
@@ -32,11 +36,25 @@ impl Default for Uci {
         Self {
             position: start_position(),
             config: EngineConfig::default(),
+            game: None,
         }
     }
 }
 
 impl Uci {
+    /// Handles one line of input. During a `play` game, a line that is not
+    /// a command is read as the human's move. Returns `false` on `quit`.
+    pub fn handle_line(&mut self, line: &str, out: &mut impl Write) -> io::Result<bool> {
+        match parse(line) {
+            Some(command) => self.execute(command, out),
+            None if self.game.is_some() && !line.trim().is_empty() => {
+                self.play_move(line.trim(), out)?;
+                Ok(true)
+            }
+            None => Ok(true),
+        }
+    }
+
     /// Executes one command and writes the answer to `out`. Returns `false`
     /// when the engine should exit (`quit`).
     pub fn execute(&mut self, command: Command, out: &mut impl Write) -> io::Result<bool> {
@@ -47,9 +65,15 @@ impl Uci {
                 writeln!(out, "uciok")?;
             }
             Command::IsReady => writeln!(out, "readyok")?,
-            Command::UciNewGame => self.position = start_position(),
+            Command::UciNewGame => {
+                self.position = start_position();
+                self.game = None;
+            }
             Command::Position { start, moves } => match set_up(&start, &moves) {
-                Ok(position) => self.position = position,
+                Ok(position) => {
+                    self.position = position;
+                    self.game = None;
+                }
                 Err(message) => writeln!(out, "info string {message}")?,
             },
             Command::SetOption { name, value } => {
@@ -60,18 +84,26 @@ impl Uci {
                 }
             }
             Command::Go => {
-                // A placeholder until the random mover (M4.3): the first
-                // legal move, or the null move `0000` when there is none.
-                let best = legal_moves(&self.position)
-                    .first()
+                // The null move `0000` when there is no legal move.
+                let best = self
+                    .choose_move()
                     .map_or("0000".to_string(), |m| m.to_uci());
                 writeln!(out, "bestmove {best}")?;
             }
             Command::Stop => {}
             Command::Quit => return Ok(false),
+            Command::Display => self.display(out)?,
+            Command::Perft(depth) => self.perft(depth, out)?,
+            Command::Play(human) => self.start_game(human, out)?,
         }
         out.flush()?;
         Ok(true)
+    }
+
+    /// The engine's move in the current position, used by `go` and `play`.
+    /// A placeholder until the random mover (M4.3): the first legal move.
+    fn choose_move(&self) -> Option<Move> {
+        legal_moves(&self.position).first().copied()
     }
 }
 
@@ -81,10 +113,8 @@ pub fn run() -> io::Result<()> {
     let stdout = io::stdout();
     let mut out = stdout.lock();
     for line in io::stdin().lock().lines() {
-        if let Some(command) = parse(&line?) {
-            if !uci.execute(command, &mut out)? {
-                break;
-            }
+        if !uci.handle_line(&line?, &mut out)? {
+            break;
         }
     }
     Ok(())
@@ -128,14 +158,12 @@ mod tests {
     use super::*;
 
     /// Runs the lines through a fresh engine; returns its state and output.
-    fn run_lines(lines: &[&str]) -> (Uci, String) {
+    pub(super) fn run_lines(lines: &[&str]) -> (Uci, String) {
         let mut uci = Uci::default();
         let mut out = Vec::new();
         for line in lines {
-            if let Some(command) = parse(line) {
-                if !uci.execute(command, &mut out).unwrap() {
-                    break;
-                }
+            if !uci.handle_line(line, &mut out).unwrap() {
+                break;
             }
         }
         (uci, String::from_utf8(out).unwrap())

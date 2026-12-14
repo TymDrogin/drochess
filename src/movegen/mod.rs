@@ -302,6 +302,24 @@ pub fn is_square_attacked(pos: &Position, square: Square, by: Side) -> bool {
             .is_not_empty()
 }
 
+/// All pieces of side `by` that attack `square`, found the same backwards
+/// way as [`is_square_attacked`] but collecting every attacker instead of
+/// stopping at the first. Used to list the pieces giving check (`d`).
+pub fn attackers_to(pos: &Position, square: Square, by: Side) -> Bitboard {
+    let board = &pos.board;
+    let defender = by.opposite() as usize;
+    let index = square.get_index();
+    let occupancy = board.occupancy[0] | board.occupancy[1];
+    let queens = board.get_bitboard_of(PieceType::Queen, by);
+
+    (PAWN_ATTACKS[defender][index] & board.get_bitboard_of(PieceType::Pawn, by))
+        | (KNIGHT_ATTACKS[index] & board.get_bitboard_of(PieceType::Knight, by))
+        | (KING_ATTACKS[index] & board.get_bitboard_of(PieceType::King, by))
+        | (bishop_attacks(square, occupancy)
+            & (board.get_bitboard_of(PieceType::Bishop, by) | queens))
+        | (rook_attacks(square, occupancy) & (board.get_bitboard_of(PieceType::Rook, by) | queens))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -578,5 +596,14 @@ mod tests {
         let black = moves_of("r3k2r/8/8/8/8/8/8/4K3 b kq - 0 1");
         assert!(black.contains(&mv("e8", "g8", MoveFlags::KingCastle)));
         assert!(black.contains(&mv("e8", "c8", MoveFlags::QueenCastle)));
+    }
+
+    #[test]
+    fn attackers_to_finds_every_checker() {
+        // Black king on e8 in double check from the rook on e1 and the knight on d6.
+        let pos = Position::from_fen("4k3/8/3N4/8/8/8/8/4R1K1 b - - 0 1").unwrap();
+        let checkers: Vec<Square> = attackers_to(&pos, sq("e8"), Side::White).collect();
+        assert_eq!(checkers, vec![sq("e1"), sq("d6")]);
+        assert!(attackers_to(&pos, sq("a8"), Side::White).is_empty());
     }
 }

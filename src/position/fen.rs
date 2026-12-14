@@ -168,7 +168,7 @@ impl Position {
     }
 }
 
-fn piece_char(piece_type: PieceType, side: Side) -> char {
+pub(super) fn piece_char(piece_type: PieceType, side: Side) -> char {
     match (piece_type, side) {
         (PieceType::King, Side::White) => WHITE_KING,
         (PieceType::Queen, Side::White) => WHITE_QUEEN,
