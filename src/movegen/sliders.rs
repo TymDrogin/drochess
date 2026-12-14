@@ -1,13 +1,8 @@
-use crate::gamestate::{
-    board::*,
-    constants::*,
-};
+use crate::gamestate::{board::*, constants::*};
 use crate::movegen::constants::NORTH;
 use crate::movegen::masks::*;
 
-
 use core::arch::x86_64::_pext_u64;
-
 
 // Pext is used instead of magic bitboards for easier and faster development.
 // Also there where some instances it proved to be faster
@@ -92,8 +87,11 @@ pub fn calculate_bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard
         while f < 8 && r < 8 {
             let bb = Square::new_from_file_rank(f, r).get_mask();
             attack |= bb;
-            if bb & occ != 0 { break; }
-            f += 1; r += 1;
+            if bb & occ != 0 {
+                break;
+            }
+            f += 1;
+            r += 1;
         }
     }
 
@@ -102,10 +100,13 @@ pub fn calculate_bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard
         let mut f = file;
         let mut r = rank;
         while f > 0 && r < 7 {
-            f -= 1; r += 1;
+            f -= 1;
+            r += 1;
             let bb = Square::new_from_file_rank(f, r).get_mask();
             attack |= bb;
-            if bb & occ != 0 { break; }
+            if bb & occ != 0 {
+                break;
+            }
         }
     }
 
@@ -114,10 +115,13 @@ pub fn calculate_bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard
         let mut f = file;
         let mut r = rank;
         while f < 7 && r > 0 {
-            f += 1; r -= 1;
+            f += 1;
+            r -= 1;
             let bb = Square::new_from_file_rank(f, r).get_mask();
             attack |= bb;
-            if bb & occ != 0 { break; }
+            if bb & occ != 0 {
+                break;
+            }
         }
     }
 
@@ -126,13 +130,15 @@ pub fn calculate_bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard
         let mut f = file;
         let mut r = rank;
         while f > 0 && r > 0 {
-            f -= 1; r -= 1;
+            f -= 1;
+            r -= 1;
             let bb = Square::new_from_file_rank(f, r).get_mask();
             attack |= bb;
-            if bb & occ != 0 { break; }
+            if bb & occ != 0 {
+                break;
+            }
         }
     }
 
     attack
 }
-

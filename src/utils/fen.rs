@@ -2,8 +2,8 @@ use crate::gamestate::{
     board::*,
     castling_rights::{CastlingRights, CastlingSide},
     constants::*,
+    zobrist::*,
     Gamestate,
-    zobrist::*
 };
 use core::str;
 use thiserror::Error;
@@ -145,29 +145,17 @@ impl Fen {
 
                 match piece {
                     WHITE_KING => board.add_piece(square, PieceType::King, Side::White),
-                    WHITE_QUEEN => {
-                        board.add_piece(square, PieceType::Queen, Side::White)
-                    }
+                    WHITE_QUEEN => board.add_piece(square, PieceType::Queen, Side::White),
                     WHITE_ROOK => board.add_piece(square, PieceType::Rook, Side::White),
-                    WHITE_BISHOP => {
-                        board.add_piece(square, PieceType::Bishop, Side::White)
-                    }
-                    WHITE_KNIGHT => {
-                        board.add_piece(square, PieceType::Knight, Side::White)
-                    }
+                    WHITE_BISHOP => board.add_piece(square, PieceType::Bishop, Side::White),
+                    WHITE_KNIGHT => board.add_piece(square, PieceType::Knight, Side::White),
                     WHITE_PAWN => board.add_piece(square, PieceType::Pawn, Side::White),
 
                     BLACK_KING => board.add_piece(square, PieceType::King, Side::Black),
-                    BLACK_QUEEN => {
-                        board.add_piece(square, PieceType::Queen, Side::Black)
-                    }
+                    BLACK_QUEEN => board.add_piece(square, PieceType::Queen, Side::Black),
                     BLACK_ROOK => board.add_piece(square, PieceType::Rook, Side::Black),
-                    BLACK_BISHOP => {
-                        board.add_piece(square, PieceType::Bishop, Side::Black)
-                    }
-                    BLACK_KNIGHT => {
-                        board.add_piece(square, PieceType::Knight, Side::Black)
-                    }
+                    BLACK_BISHOP => board.add_piece(square, PieceType::Bishop, Side::Black),
+                    BLACK_KNIGHT => board.add_piece(square, PieceType::Knight, Side::Black),
                     BLACK_PAWN => board.add_piece(square, PieceType::Pawn, Side::Black),
 
                     _ => {

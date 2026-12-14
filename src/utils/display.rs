@@ -6,8 +6,8 @@ use crate::gamestate::{
     constants::*,
     Gamestate,
 };
-use std::{collections::HashMap, fmt::write};
 use std::fmt::{self, Display};
+use std::{collections::HashMap, fmt::write};
 
 const PRINT_METADATA: bool = true;
 
@@ -32,8 +32,7 @@ impl Display for Gamestate {
         // Print board
         writeln!(f, "a b c d e f g h")?;
         for rank in (0..BOARD_SIDE_LENGTH).rev() {
-            for file in 0..BOARD_SIDE_LENGTH  {
-
+            for file in 0..BOARD_SIDE_LENGTH {
                 // Depending on the current player to move it will "turn" the board
                 // using reversed indexing
                 let square = match self.side_to_move {
@@ -97,7 +96,6 @@ impl Display for Gamestate {
                 Side::White => writeln!(f, "White")?,
                 Side::Black => writeln!(f, "Black")?,
             }
-            
         }
         Ok(())
     }

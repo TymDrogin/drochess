@@ -37,7 +37,6 @@ pub const RANK_7: u64 = 0x00FF000000000000;
 #[allow(unused)]
 pub const RANK_8: u64 = 0xFF00000000000000;
 
-
 pub const CLEAR_7TH_OR_2ND_RANK: [u64; 2] = [RANK_7, RANK_2];
 
 // Inverted file bitmasks (to prevent wrapping)
@@ -82,7 +81,6 @@ pub const NO_WE_WE: i32 = 6; // North-West-West
 #[allow(unused)]
 pub const NO_NO_WE: i32 = 15; // North-North-West
 #[allow(unused)]
-
 // King and pawn offsets for attacks
 #[allow(unused)]
 pub const NORTH: i32 = 8; // North
@@ -101,10 +99,6 @@ pub const WEST: i32 = -1; // West
 #[allow(unused)]
 pub const NORTHWEST: i32 = 7; // Northwest
 
-
-
-
-
 // Castling start and end indecies for kings and rooks
 // These are used to generate castling moves
 pub const CASTLING_KING_START_INDEX: [u8; 2] = [4, 60]; // White and Black kings
@@ -116,4 +110,3 @@ pub const CASTLING_ROOK_KINGSIDE_END_INDEX: [u8; 2] = [5, 61]; // White and Blac
 
 pub const CASTLING_KING_QUEENSIDE_END_INDEX: [u8; 2] = [2, 58]; // White and Black queenside end squares
 pub const CASTLING_ROOK_QUEENSIDE_END_INDEX: [u8; 2] = [3, 59]; // White and Black queenside end squares
-

@@ -4,7 +4,6 @@ pub mod chess_move;
 pub mod constants;
 pub mod zobrist;
 
-
 use crate::gamestate::constants::PIECE_TYPES_NUM;
 
 use self::{

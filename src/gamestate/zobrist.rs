@@ -1,6 +1,6 @@
+use once_cell::sync::Lazy;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
-use once_cell::sync::Lazy;
 
 use crate::gamestate::board::*;
 use crate::gamestate::chess_move::*;
@@ -8,14 +8,12 @@ use crate::gamestate::constants::*;
 use crate::gamestate::*;
 use castling_rights::CastlingSide;
 
-
 const SEED: u64 = 1231231;
 
 static PIECE_HASHES: Lazy<[[u64; PIECE_TYPES_NUM * 2]; BOARD_NUM_OF_SQUARES]> =
     Lazy::new(|| generate_pieces_hashes(SEED));
 
-static SIDE_HASHES: Lazy<[u64; SIDE_NUM]> =
-    Lazy::new(|| generate_side_hashes(SEED));
+static SIDE_HASHES: Lazy<[u64; SIDE_NUM]> = Lazy::new(|| generate_side_hashes(SEED));
 
 static CASTLING_HASHES: Lazy<[u64; CASTLING_CONFIGURATIONS_NUM]> =
     Lazy::new(|| generate_castling_hashes(SEED));
@@ -38,7 +36,7 @@ impl Zobrist {
             let mut bb_white = game.board.get_bitboard_of(piece_type, Side::White);
             while bb_white != 0 {
                 let sq_index = bb_white.trailing_zeros() as usize;
-                bb_white &= bb_white - 1; 
+                bb_white &= bb_white - 1;
                 hash ^= PIECE_HASHES[sq_index][i];
             }
 
@@ -51,7 +49,7 @@ impl Zobrist {
                 hash ^= PIECE_HASHES[sq_index][black_index];
             }
         }
-        
+
         // xor castling rights
         hash ^= CASTLING_HASHES[game.castling_rights.as_u8() as usize];
 
@@ -60,20 +58,17 @@ impl Zobrist {
             let ep_file = game.en_passant.trailing_zeros() as usize;
             hash ^= EN_PASSANT_HASHES[ep_file];
         }
-        
+
         // xor side to move
         hash ^= SIDE_HASHES[game.side_to_move as usize];
 
         hash
     }
-
-
 }
-
 
 fn generate_pieces_hashes(seed: u64) -> [[u64; PIECE_TYPES_NUM * 2]; BOARD_NUM_OF_SQUARES] {
     let mut rng = StdRng::seed_from_u64(seed);
-    let mut array: [[u64; 12]; 64]= [[0; PIECE_TYPES_NUM * 2]; BOARD_NUM_OF_SQUARES];
+    let mut array: [[u64; 12]; 64] = [[0; PIECE_TYPES_NUM * 2]; BOARD_NUM_OF_SQUARES];
 
     let mut i = 0;
     while i < BOARD_NUM_OF_SQUARES {
