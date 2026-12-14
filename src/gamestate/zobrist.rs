@@ -33,20 +33,14 @@ impl Zobrist {
             let piece_type = PieceType::from_u8(i as u8);
 
             // White pieces
-            let mut bb_white = game.board.get_bitboard_of(piece_type, Side::White);
-            while bb_white != 0 {
-                let sq_index = bb_white.trailing_zeros() as usize;
-                bb_white &= bb_white - 1;
-                hash ^= PIECE_HASHES[sq_index][i];
+            for sq in game.board.get_bitboard_of(piece_type, Side::White) {
+                hash ^= PIECE_HASHES[sq.get_index()][i];
             }
 
             // Black pieces
-            let mut bb_black = game.board.get_bitboard_of(piece_type, Side::Black);
             let black_index = i + PIECE_TYPES_NUM; // 6..11
-            while bb_black != 0 {
-                let sq_index = bb_black.trailing_zeros() as usize;
-                bb_black &= bb_black - 1;
-                hash ^= PIECE_HASHES[sq_index][black_index];
+            for sq in game.board.get_bitboard_of(piece_type, Side::Black) {
+                hash ^= PIECE_HASHES[sq.get_index()][black_index];
             }
         }
 

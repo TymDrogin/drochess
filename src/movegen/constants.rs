@@ -4,21 +4,21 @@ use crate::types::*;
 
 // File bitboards
 #[allow(unused)]
-pub const A_FILE: Bitboard = 0x0101010101010101;
+pub const A_FILE: u64 = 0x0101010101010101;
 #[allow(unused)]
-pub const B_FILE: Bitboard = 0x0202020202020202;
+pub const B_FILE: u64 = 0x0202020202020202;
 #[allow(unused)]
-pub const C_FILE: Bitboard = 0x0404040404040404;
+pub const C_FILE: u64 = 0x0404040404040404;
 #[allow(unused)]
-pub const D_FILE: Bitboard = 0x0808080808080808;
+pub const D_FILE: u64 = 0x0808080808080808;
 #[allow(unused)]
-pub const E_FILE: Bitboard = 0x1010101010101010;
+pub const E_FILE: u64 = 0x1010101010101010;
 #[allow(unused)]
-pub const F_FILE: Bitboard = 0x2020202020202020;
+pub const F_FILE: u64 = 0x2020202020202020;
 #[allow(unused)]
-pub const G_FILE: Bitboard = 0x4040404040404040;
+pub const G_FILE: u64 = 0x4040404040404040;
 #[allow(unused)]
-pub const H_FILE: Bitboard = 0x8080808080808080;
+pub const H_FILE: u64 = 0x8080808080808080;
 
 #[allow(unused)]
 pub const RANK_1: u64 = 0x00000000000000FF;
@@ -37,31 +37,31 @@ pub const RANK_7: u64 = 0x00FF000000000000;
 #[allow(unused)]
 pub const RANK_8: u64 = 0xFF00000000000000;
 
-pub const CLEAR_7TH_OR_2ND_RANK: [u64; 2] = [RANK_7, RANK_2];
+pub const CLEAR_7TH_OR_2ND_RANK: [Bitboard; 2] = [Bitboard::new(RANK_7), Bitboard::new(RANK_2)];
 
 // Inverted file bitmasks (to prevent wrapping)
 #[allow(unused)]
-pub const NOT_A_FILE: Bitboard = !A_FILE;
+pub const NOT_A_FILE: u64 = !A_FILE;
 #[allow(unused)]
-pub const NOT_B_FILE: Bitboard = !B_FILE;
+pub const NOT_B_FILE: u64 = !B_FILE;
 #[allow(unused)]
-pub const NOT_C_FILE: Bitboard = !C_FILE;
+pub const NOT_C_FILE: u64 = !C_FILE;
 #[allow(unused)]
-pub const NOT_D_FILE: Bitboard = !D_FILE;
+pub const NOT_D_FILE: u64 = !D_FILE;
 #[allow(unused)]
-pub const NOT_E_FILE: Bitboard = !E_FILE;
+pub const NOT_E_FILE: u64 = !E_FILE;
 #[allow(unused)]
-pub const NOT_F_FILE: Bitboard = !F_FILE;
+pub const NOT_F_FILE: u64 = !F_FILE;
 #[allow(unused)]
-pub const NOT_G_FILE: Bitboard = !G_FILE;
+pub const NOT_G_FILE: u64 = !G_FILE;
 #[allow(unused)]
-pub const NOT_H_FILE: Bitboard = !H_FILE;
+pub const NOT_H_FILE: u64 = !H_FILE;
 
 // Combined file bitmasks to prevent wrapping)
 #[allow(unused)]
-pub const NOT_AB_FILE: Bitboard = NOT_A_FILE & NOT_B_FILE;
+pub const NOT_AB_FILE: u64 = NOT_A_FILE & NOT_B_FILE;
 #[allow(unused)]
-pub const NOT_GH_FILE: Bitboard = NOT_G_FILE & NOT_H_FILE;
+pub const NOT_GH_FILE: u64 = NOT_G_FILE & NOT_H_FILE;
 
 // Check out https://www.chessprogramming.org/Knight_Pattern for idea what they are for
 #[allow(unused)]

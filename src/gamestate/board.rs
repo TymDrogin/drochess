@@ -13,8 +13,8 @@ pub struct Board {
 impl Default for Board {
     fn default() -> Self {
         Self {
-            pieces: [0; PIECE_TYPES_NUM * 2],
-            occupancy: [0; 2],
+            pieces: [Bitboard::EMPTY; PIECE_TYPES_NUM * 2],
+            occupancy: [Bitboard::EMPTY; 2],
         }
     }
 }
@@ -29,12 +29,10 @@ impl Board {
         Square::from_bitboard(bitboard)
     }
     pub fn get_piece_at_square(&self, square: Square) -> Option<(PieceType, Side)> {
-        let piece_mask = square.get_mask();
-
         self.pieces
             .iter()
             .enumerate()
-            .find(|&(_, &bitboard)| bitboard & piece_mask != 0)
+            .find(|&(_, &bitboard)| bitboard.contains(square))
             .map(|(i, _)| {
                 let pt = PieceType::from_u8((i % PIECE_TYPES_NUM) as u8);
                 let side = if i < PIECE_TYPES_NUM {
@@ -82,8 +80,7 @@ impl Board {
 
     #[inline(always)]
     pub fn is_square_occupied(&self, square: Square) -> bool {
-        let piece_mask = square.get_mask();
-        ((self.occupancy[0] | self.occupancy[1]) & piece_mask) != 0
+        (self.occupancy[0] | self.occupancy[1]).contains(square)
     }
     #[inline(always)]
     pub fn piece_index(pt: PieceType, side: Side) -> usize {

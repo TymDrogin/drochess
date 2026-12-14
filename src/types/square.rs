@@ -93,17 +93,11 @@ impl Square {
     }
     #[inline(always)]
     pub const fn get_mask(&self) -> Bitboard {
-        ((1 as u64) << (self.0 as u64)) as Bitboard
+        Bitboard::new(1u64 << self.0)
     }
 
     #[inline(always)]
-    pub fn from_bitboard(mut bitboard: Bitboard) -> Vec<Square> {
-        let mut squares = Vec::new();
-        while bitboard != 0 {
-            let idx = bitboard.trailing_zeros() as u8;
-            squares.push(Square::new(idx));
-            bitboard &= bitboard - 1;
-        }
-        squares
+    pub fn from_bitboard(bitboard: Bitboard) -> Vec<Square> {
+        bitboard.collect()
     }
 }

@@ -1,17 +1,15 @@
 use drochess::gamestate::Gamestate;
 use drochess::movegen::sliders::calculate_rook_attacks;
 use drochess::movegen::MoveGen;
-use drochess::types::Square;
+use drochess::types::{Bitboard, Square};
 use drochess::utils::fen::Fen;
 
-fn print_bitboard(bitboard: u64) {
+fn print_bitboard(bitboard: Bitboard) {
     for rank in (0..8).rev() {
         // Ranks from 7 to 0 (a8 to h8)
         for file in 0..8 {
             // Files from 0 to 7 (a to h)
-            let square_index = Square::new_from_file_rank(file, rank).get_index();
-            let mask = 1u64 << square_index;
-            let is_set = (bitboard & mask) != 0;
+            let is_set = bitboard.contains(Square::new_from_file_rank(file, rank));
             print!("{} ", if is_set { '*' } else { '.' });
         }
         println!(); // Newline after each rank
@@ -36,7 +34,7 @@ fn main() {
     println!("{}", game);
 
     let rook_sq = Square::new_from_file_rank(3, 3);
-    let occ_empty = 0;
+    let occ_empty = Bitboard::EMPTY;
     let attacks = calculate_rook_attacks(rook_sq, occ_empty);
     println!("Rook attacks from d4 on empty board:");
     print_bitboard(attacks);
