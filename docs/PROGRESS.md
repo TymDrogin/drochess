@@ -13,6 +13,7 @@ the code looks like. Notes on each row follow the tables.
 | M1: restructure | 2026-12-14 | 0 | 0 | 432 KB (352 KB stripped) | 2.0 MB |
 | M2: correct position | 2026-12-14 | 0 | 0 | 391 KB (320 KB stripped) | 2.0 MB |
 | M3: correct move generation | 2026-12-14 | 0 (perft: 32 M/s) | 0 | 404 KB (333 KB stripped) | 2.0 MB |
+| M4: UCI, `v0.2.0` | 2026-12-14 | 0 (perft: 30 M/s) | 0 (first UCI build) | 457 KB (378 KB stripped) | 2.1 MB |
 
 ### Code
 
@@ -22,6 +23,7 @@ the code looks like. Notes on each row follow the tables.
 | M1: restructure | 5 | 1,563 | 197 | 96 | 17 | 41 | 25 | 3 | 15 | 9.1 s |
 | M2: correct position | 6 | 1,603 | 467 | 88 | 40 | 35 | 22 | 3 | 6 | 7.1 s |
 | M3: correct move generation | 5 | 1,782 | 1,085 | 100 | 96 (+6 ignored) | 24 | 10 | 0 | 6 | 7.8 s |
+| M4: UCI, `v0.2.0` | 3 | 2,013 | 1,414 | 103 | 128 (+6 ignored) | 0 | 9 | 0 | 7 | 8.8 s |
 
 ### Notes
 
@@ -47,6 +49,18 @@ the code looks like. Notes on each row follow the tables.
   The 24 clippy warnings were measured before the tidy-up (PR #27), which
   brought clippy to 0 and made CI fail on any new warning
   (`-D warnings`).
+- **M4:** the UCI loop (`uci`, `isready`, `ucinewgame`, `position`, `go`,
+  `stop`, `quit`, `setoption`), the debug commands `d`, `perft` / `go perft`
+  and `play`, and a `go` that plays a random legal move. `fastrand` is the
+  one new dependency (D28), which makes 7 crates, and it gives the first real
+  option, `Seed`. The board now prints as an ASCII grid. Strength stays 0:
+  `v0.1.0` couldn't speak UCI, so there is nothing to play against yet; the
+  first Elo comes in M5. Instead, a fastchess match of the engine against
+  itself (200 games at 2 s + 0.02 s, about 70,000 plies) finished with no
+  illegal moves, crashes or time losses: 24 mates, 7 stalemates and 169
+  draws by material, the 50-move rule or repetition. Speed is perft for depths
+  1 to 6 again (4.2 s), the same as M3 within run-to-run noise. Peak memory
+  is a UCI session with `go`, `perft 5` and a `play` move.
 
 ## How each column is measured
 
@@ -68,8 +82,10 @@ the code looks like. Notes on each row follow the tables.
   blank lines, counted with [`tokei`](https://github.com/XAMPPRocky/tokei).
   Test code is `tests/` plus every `#[cfg(test)]` module in `src/` (from that
   line to the end of the file); everything else in `src/` is engine code.
-- **Comment lines:** comment lines in the engine code, doc comments included,
-  from the same `tokei` run.
+- **Comment lines:** comment lines in the engine code, from the same `tokei`
+  run. `tokei` counts doc comments (`///`, `//!`) as code, so this column
+  holds plain `//` comments only, and the engine code lines include the doc
+  comments (196 of the 2,013 at M4).
 - **Tests passing:** the sum of the `N passed` lines of `cargo test`, unit,
   integration and doc tests together.
 - **Clippy warnings:** distinct warnings from `cargo clippy --all-targets`,
@@ -93,8 +109,10 @@ the code looks like. Notes on each row follow the tables.
   standard library (formatting, panics, I/O), which is linked into every
   binary, plus the dynamically loaded C library.
 - **Binary size:** our own code is the difference from that baseline, about
-  23 KB at M2 and 36 KB at M3, which added move generation, `make_move` and
-  perft. The drop from 432 KB at M1 comes from removing `rand` and
+  23 KB at M2, 36 KB at M3, which added move generation, `make_move` and
+  perft, and 89 KB at M4. M4's 53 KB jump comes from reading standard input
+  and writing text (more of the standard library's I/O and formatting gets
+  linked in), the timer behind `perft`'s speed line, and `fastrand`. The drop from 432 KB at M1 comes from removing `rand` and
   `once_cell`: the Zobrist keys are now computed at compile time and stored
   as about 6 KB of constant data.
 - **Peak memory:** 2.0 MB is the process baseline (the loaded program, the C
