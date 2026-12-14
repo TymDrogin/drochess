@@ -87,19 +87,42 @@ impl Display for Position {
 mod tests {
     use crate::position::Position;
 
+    const LINE: &str = " +---+---+---+---+---+---+---+---+";
+
     fn board_lines(fen: &str) -> Vec<String> {
         let text = Position::from_fen(fen).unwrap().to_string();
-        text.lines().take(9).map(str::to_owned).collect()
+        text.lines().take(18).map(str::to_owned).collect()
     }
 
     #[test]
     fn board_is_printed_from_whites_side_for_either_side_to_move() {
         for side in ["w", "b"] {
             let lines = board_lines(&format!("4k3/8/8/8/8/8/8/R3K3 {side} - - 0 1"));
-            assert_eq!(lines[0], "a b c d e f g h", "side {side}");
-            assert_eq!(lines[1], ". . . . ♔ . . . 8", "side {side}");
-            assert_eq!(lines[7], ". . . . . . . . 2", "side {side}");
-            assert_eq!(lines[8], "♜ . . . ♚ . . . 1", "side {side}");
+            assert_eq!(lines[0], LINE, "side {side}");
+            assert_eq!(
+                lines[1], " |   |   |   |   | k |   |   |   | 8",
+                "side {side}"
+            );
+            assert_eq!(
+                lines[13], " |   |   |   |   |   |   |   |   | 2",
+                "side {side}"
+            );
+            assert_eq!(
+                lines[15], " | R |   |   |   | K |   |   |   | 1",
+                "side {side}"
+            );
+            assert_eq!(lines[16], LINE, "side {side}");
+            assert_eq!(lines[17], "   a   b   c   d   e   f   g   h", "side {side}");
         }
+    }
+
+    /// Every line of the grid has the same width, so the columns line up
+    /// in any monospace font (Unicode chess glyphs are often wider).
+    #[test]
+    fn board_is_ascii_and_aligned() {
+        let lines = board_lines("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1");
+        assert!(lines.iter().all(|l| l.is_ascii()));
+        assert!(lines[..17].iter().all(|l| l.trim_end().len() >= LINE.len()));
+        assert_eq!(lines[9], " |   |   |   |   | P |   |   |   | 4");
     }
 }
