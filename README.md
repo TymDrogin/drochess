@@ -13,7 +13,7 @@ design decisions behind it are in [docs/DECISIONS.md](docs/DECISIONS.md).
 Release `v0.1.0` is the engine as I first wrote it by hand.
 
 The API documentation is online at <https://tymdrogin.github.io/drochess/>,
-rebuilt at every release.
+rebuilt after every merge into `dev`.
 
 ## Status
 
