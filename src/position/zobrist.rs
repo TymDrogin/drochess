@@ -47,9 +47,8 @@ impl Zobrist {
         hash ^= CASTLING_HASHES[game.castling_rights.as_u8() as usize];
 
         // xor en passant square
-        if game.en_passant != 0 {
-            let ep_file = game.en_passant.trailing_zeros() as usize;
-            hash ^= EN_PASSANT_HASHES[ep_file];
+        if let Some(ep) = game.en_passant {
+            hash ^= EN_PASSANT_HASHES[ep.get_file() as usize];
         }
 
         // xor side to move

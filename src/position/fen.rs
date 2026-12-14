@@ -82,7 +82,7 @@ impl Position {
         let board = get_board(separated_fen[BOARD_LAYOUT])?;
         let side_to_move = get_side_to_move(separated_fen[STARTING_SIDE])?;
         let castling_rights = get_castling_rights(separated_fen[CASTLING_RIGHTS])?;
-        let en_passant = get_en_passant(separated_fen[EN_PASSANT])?;
+        let en_passant = get_en_passant(separated_fen[EN_PASSANT], side_to_move)?;
         let half_move_clock = get_half_move_clock(separated_fen[HALF_MOVE_CLOCK])?;
         let full_move_count = get_full_move_count(separated_fen[FULL_MOVE_COUNTER])?;
 
@@ -214,21 +214,25 @@ fn get_castling_rights(s: &str) -> Result<CastlingRights, FenError> {
     }
     Ok(cr)
 }
-fn get_en_passant(s: &str) -> Result<u8, FenError> {
-    if s == "-" {
-        return Ok(0 as u8);
+fn get_en_passant(s: &str, side_to_move: Side) -> Result<Option<Square>, FenError> {
+    if s.len() == 1 && s.starts_with(DASH) {
+        return Ok(None);
     }
     if s.len() != 2 {
         return Err(FenError::EnPassant);
     }
-    match Square::new_from_algebraic_notation(s) {
-        Some(sq) => {
-            let (_, rank) = sq.get_file_rank();
-            let en_passant = 1 << rank;
-            Ok(en_passant)
-        }
-        None => Err(FenError::EnPassant),
+    let square = Square::new_from_algebraic_notation(s).ok_or(FenError::EnPassant)?;
+
+    // The square is behind the pawn that just moved two squares:
+    // rank 6 when White is to move, rank 3 when Black is to move.
+    let expected_rank = match side_to_move {
+        Side::White => 5,
+        Side::Black => 2,
+    };
+    if square.get_rank() != expected_rank {
+        return Err(FenError::EnPassant);
     }
+    Ok(Some(square))
 }
 fn get_half_move_clock(s: &str) -> Result<u8, FenError> {
     match s.parse::<u8>() {
