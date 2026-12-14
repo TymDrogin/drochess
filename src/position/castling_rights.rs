@@ -1,89 +1,80 @@
+//! Castling rights: one flag bit per right (WK, WQ, BK, BQ).
+
 use crate::types::Side;
 
-const CASTLING_SHIFT: u8 = 2;
-const CASTLING_SIDE_MASK: u8 = 0b0000_00_11; // 2 bits for each side, 2 bits for white and 2 bits for black
+const WHITE_KINGSIDE: u8 = 0b0001;
+const WHITE_QUEENSIDE: u8 = 0b0010;
+const BLACK_KINGSIDE: u8 = 0b0100;
+const BLACK_QUEENSIDE: u8 = 0b1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CastlingSide {
-    None = 0,      //00000000
-    Kingside = 1,  //00000001
-    Queenside = 2, //00000010
-    Both = 3,      //00000011
-}
-impl CastlingSide {
-    #[inline(always)]
-    pub fn from_u8(u: u8) -> CastlingSide {
-        match u {
-            0 => CastlingSide::None,
-            1 => CastlingSide::Kingside,
-            2 => CastlingSide::Queenside,
-            3 => CastlingSide::Both,
-            _ => unreachable!("Invalid castling side from u8 call"),
-        }
-    }
+    Kingside,
+    Queenside,
 }
 
-// The encoding is as follows: 0000(garbage bits), 00(black bits), 00(white bits) -> 0000_****
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The four castling rights, stored as flag bits so that each right is a
+/// single bit test. The value is in `0..16`, which is also the Zobrist index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CastlingRights(u8);
 impl CastlingRights {
+    pub const NONE: CastlingRights = CastlingRights(0);
+    pub const ALL: CastlingRights =
+        CastlingRights(WHITE_KINGSIDE | WHITE_QUEENSIDE | BLACK_KINGSIDE | BLACK_QUEENSIDE);
+
     #[inline(always)]
     pub fn new() -> Self {
-        CastlingRights(0)
+        Self::NONE
     }
 
+    #[inline(always)]
+    fn flag(side: Side, castling_side: CastlingSide) -> u8 {
+        match (side, castling_side) {
+            (Side::White, CastlingSide::Kingside) => WHITE_KINGSIDE,
+            (Side::White, CastlingSide::Queenside) => WHITE_QUEENSIDE,
+            (Side::Black, CastlingSide::Kingside) => BLACK_KINGSIDE,
+            (Side::Black, CastlingSide::Queenside) => BLACK_QUEENSIDE,
+        }
+    }
+
+    #[inline(always)]
+    fn side_flags(side: Side) -> u8 {
+        Self::flag(side, CastlingSide::Kingside) | Self::flag(side, CastlingSide::Queenside)
+    }
+
+    #[inline(always)]
+    pub fn has(&self, side: Side, castling_side: CastlingSide) -> bool {
+        self.0 & Self::flag(side, castling_side) != 0
+    }
+    #[inline(always)]
     pub fn can_castle(&self, side: Side) -> bool {
-        let rights = self.get_rights(side);
-        rights != CastlingSide::None
+        self.0 & Self::side_flags(side) != 0
     }
+    #[inline(always)]
     pub fn can_castle_kingside(&self, side: Side) -> bool {
-        let rights = self.get_rights(side);
-        rights == CastlingSide::Kingside || rights == CastlingSide::Both
+        self.has(side, CastlingSide::Kingside)
     }
+    #[inline(always)]
     pub fn can_castle_queenside(&self, side: Side) -> bool {
-        let rights = self.get_rights(side);
-        rights == CastlingSide::Queenside || rights == CastlingSide::Both
+        self.has(side, CastlingSide::Queenside)
+    }
+
+    #[inline(always)]
+    pub fn add(&mut self, side: Side, castling_side: CastlingSide) {
+        self.0 |= Self::flag(side, castling_side);
+    }
+    #[inline(always)]
+    pub fn remove(&mut self, side: Side, castling_side: CastlingSide) {
+        self.0 &= !Self::flag(side, castling_side);
+    }
+    #[inline(always)]
+    pub fn remove_side(&mut self, side: Side) {
+        self.0 &= !Self::side_flags(side);
     }
 
     #[inline(always)]
     pub fn as_u8(&self) -> u8 {
         self.0
-    }
-
-    #[inline(always)]
-    pub fn set_rights(&mut self, side: Side, rights: CastlingSide) {
-        self.0 |= (rights as u8) << Self::shift(side);
-    }
-
-    #[inline(always)]
-    pub fn get_rights(&self, side: Side) -> CastlingSide {
-        let mask = CASTLING_SIDE_MASK << Self::shift(side);
-
-        CastlingSide::from_u8(self.0 & mask >> Self::shift(side))
-    }
-
-    #[inline(always)]
-    fn shift(side: Side) -> u8 {
-        CASTLING_SHIFT * side as u8
-    }
-
-    #[inline(always)]
-    pub fn disable_side(&mut self, side: Side) {
-        let mask = !(CASTLING_SIDE_MASK << Self::shift(side));
-
-        self.0 &= mask;
-    }
-
-    #[inline(always)]
-    pub fn disable_specific_right(&mut self, side: Side, castling_side_to_disable: CastlingSide) {
-        let mask: u8 = !((castling_side_to_disable as u8) << Self::shift(side));
-
-        self.0 &= mask;
-    }
-
-    #[inline(always)]
-    pub fn clear_all(&mut self) {
-        self.0 = 0;
     }
 }
 
@@ -94,7 +85,7 @@ mod tests {
     #[test]
     fn black_rights_read_back_as_set() {
         let mut rights = CastlingRights::new();
-        rights.set_rights(Side::Black, CastlingSide::Kingside);
+        rights.add(Side::Black, CastlingSide::Kingside);
         assert!(rights.can_castle_kingside(Side::Black));
         assert!(!rights.can_castle_queenside(Side::Black));
         assert!(!rights.can_castle(Side::White));
@@ -103,7 +94,42 @@ mod tests {
     #[test]
     fn white_rights_do_not_leak_into_black() {
         let mut rights = CastlingRights::new();
-        rights.set_rights(Side::White, CastlingSide::Both);
+        rights.add(Side::White, CastlingSide::Kingside);
+        rights.add(Side::White, CastlingSide::Queenside);
         assert!(!rights.can_castle(Side::Black));
+    }
+
+    #[test]
+    fn remove_clears_only_that_right() {
+        let mut rights = CastlingRights::ALL;
+        rights.remove(Side::White, CastlingSide::Queenside);
+        assert!(rights.can_castle_kingside(Side::White));
+        assert!(!rights.can_castle_queenside(Side::White));
+        assert!(rights.can_castle_kingside(Side::Black));
+        assert!(rights.can_castle_queenside(Side::Black));
+    }
+
+    #[test]
+    fn remove_side_clears_both_rights_of_that_side() {
+        let mut rights = CastlingRights::ALL;
+        rights.remove_side(Side::Black);
+        assert!(!rights.can_castle(Side::Black));
+        assert!(rights.can_castle_kingside(Side::White));
+        assert!(rights.can_castle_queenside(Side::White));
+    }
+
+    #[test]
+    fn each_right_is_its_own_bit() {
+        let mut seen = 0u8;
+        for side in [Side::White, Side::Black] {
+            for castling_side in [CastlingSide::Kingside, CastlingSide::Queenside] {
+                let mut rights = CastlingRights::new();
+                rights.add(side, castling_side);
+                assert_eq!(rights.as_u8().count_ones(), 1);
+                assert_eq!(seen & rights.as_u8(), 0);
+                seen |= rights.as_u8();
+            }
+        }
+        assert_eq!(seen, CastlingRights::ALL.as_u8());
     }
 }
