@@ -235,10 +235,10 @@ const fn generate_bishop_masks() -> [u64; 64] {
         }
 
         // ─── SOUTH‑EAST (↘) ───
-        let mut f = file + 1;
+        let mut f = file;
         let mut r = rank;
         // stop one before file=7 and one before rank=0
-        while f < 7 && r > 1 {
+        while f < 6 && r > 1 {
             f += 1;
             r -= 1;
             mask |= Square::new((f + r * 8) as u8).get_mask().as_u64();
