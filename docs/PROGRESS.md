@@ -67,9 +67,11 @@ the code looks like. Notes on each row follow the tables.
 - **Speed:** `bench` (roadmap M5) searches a fixed set of positions to a fixed
   depth and reports nodes per second. The total node count is noted too: it
   only changes when search behaviour changes.
-- **Strength:** a fastchess match of the new build against the previous row's
-  build, for example 100–200 games at 10 s + 0.1 s from a small opening book.
-  Reported as Elo ± error margin.
+- **Strength:** `scripts/match.py --old <previous row's tag>`: a fastchess
+  match of the new build against the previous row's build, 200 games at
+  10 s + 0.1 s from `books/noob_3moves_500.epd` (500 balanced three-move
+  openings sampled from Stockfish's `noob_3moves` book), each opening played
+  once with each colour. Reported as Elo ± error margin (95%).
 - **Release binary:** size of `target/release/drochess` from `cargo build --release`,
   as built and after `strip`.
 - **Peak memory:** maximum resident set size (RSS) of the engine process, read
