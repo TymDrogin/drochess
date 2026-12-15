@@ -8,7 +8,7 @@
 //!    is its list of target squares.
 //! 2. [`legal_moves`] plays each of them on a copy of the position and keeps
 //!    the ones after which our king is not attacked ([`is_square_attacked`]).
-//!    The search skips the list and calls [`make_legal`] on each move as it
+//!    The search skips the list and calls [`make_move_if_legal`] on each move as it
 //!    reaches it, so moves a cutoff skips are never checked.
 //!
 //! This "generate, then filter" approach is simple and hard to get wrong. Top
@@ -66,11 +66,11 @@ pub fn pseudo_legal_moves(pos: &Position) -> Vec<Move> {
 
 /// Every legal move for the side to move (D11): the pseudo-legal moves that
 /// don't leave our own king attacked. Each one is played on a copy of the
-/// position to check, by [`make_legal`]. Castling is already fully checked
+/// position to check, by [`make_move_if_legal`]. Castling is already fully checked
 /// when generated.
 pub fn legal_moves(pos: &Position) -> Vec<Move> {
     let mut moves = pseudo_legal_moves(pos);
-    moves.retain(|&m| make_legal(pos, m).is_some());
+    moves.retain(|&m| make_move_if_legal(pos, m).is_some());
     moves
 }
 
@@ -78,7 +78,7 @@ pub fn legal_moves(pos: &Position) -> Vec<Move> {
 /// or `None` when it leaves our own king attacked (the move is illegal). The
 /// one legality test, shared by [`legal_moves`] and the search, which uses it
 /// to check a move only when it reaches it.
-pub fn make_legal(pos: &Position, m: Move) -> Option<Position> {
+pub fn make_move_if_legal(pos: &Position, m: Move) -> Option<Position> {
     let us = pos.side_to_move;
     let after = pos.make_move(m);
     // A board without a king has nothing to leave in check.

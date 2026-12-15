@@ -229,9 +229,9 @@ There is one function per piece type, all built from attack sets:
 ### Step 2: the legality filter
 
 Each move is played on a copy of the position (copy-make, D12), and the move
-is kept if our king is not attacked afterwards. `make_legal(pos, move)` does
+is kept if our king is not attacked afterwards. `make_move_if_legal(pos, move)` does
 exactly this and returns the new position, or `None` for an illegal move;
-`legal_moves` is `make_legal` over every pseudo-legal move. That one check catches every
+`legal_moves` is `make_move_if_legal` over every pseudo-legal move. That one check catches every
 case: pinned pieces, moving into check, ignoring a check, and the rare en
 passant capture that uncovers an attack along the rank.
 
@@ -296,7 +296,7 @@ root (us to move)            score = best of −(child scores)
   `Seed` option makes the random choice repeatable (D28).
 - **Lazy legality check.** The search doesn't call `legal_moves` at
   interior nodes. It walks `pseudo_legal_moves`, makes each move once with
-  `make_legal`, skips it if it left our king attacked, and otherwise searches
+  `make_move_if_legal`, skips it if it left our king attacked, and otherwise searches
   that same child position. Each searched move is made once instead of twice,
   and the moves after a cutoff are never checked. The nodes visited and their
   order are the same as before. The root, perft and UCI move parsing still

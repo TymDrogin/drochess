@@ -27,7 +27,7 @@
 
 use crate::config::EngineConfig;
 use crate::eval::{evaluate, Score};
-use crate::movegen::{in_check, legal_moves, make_legal, pseudo_legal_moves};
+use crate::movegen::{in_check, legal_moves, make_move_if_legal, pseudo_legal_moves};
 use crate::position::Position;
 use crate::types::Move;
 
@@ -182,7 +182,7 @@ impl Searcher {
         let mut best = -INFINITY;
         let mut searched_any = false;
         for m in pseudo_legal_moves(pos) {
-            let Some(child) = make_legal(pos, m) else {
+            let Some(child) = make_move_if_legal(pos, m) else {
                 continue;
             };
             searched_any = true;
