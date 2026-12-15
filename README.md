@@ -8,7 +8,7 @@ maintaining the clarity of the design and using as many nice developer features 
 If you are interested in contributing, please do.
 Every module does exactly what you would expect it to do.
 
-The plan for finishing the engine is in [docs/ROADMAP.md](docs/ROADMAP.md), and the
+The plan for the engine is in [docs/ROADMAP.md](docs/ROADMAP.md), and the
 design decisions behind it are in [docs/DECISIONS.md](docs/DECISIONS.md).
 How the engine works inside is explained in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Release `v0.1.0` is the engine as I first wrote it by hand.
@@ -38,7 +38,9 @@ and it looks 4 half-moves ahead to pick its move.
   `play [white|black]` (a console game). See [docs/demos/M4.md](docs/demos/M4.md)
   and [docs/demos/M5.md](docs/demos/M5.md) for examples.
 - **Not yet**: time management (the clock is ignored), quiescence search,
-  piece-square tables. See the roadmap.
+  piece-square tables. These are the next work: see
+  [improving the engine](docs/ROADMAP.md#improving-the-engine-next) in the
+  roadmap. Playing on Lichess is postponed.
 
 ## Libraries
 
@@ -50,7 +52,7 @@ and it looks 4 half-moves ahead to pick its move.
 
 ### Download (Windows)
 
-A ready-to-run `drochess.exe` is attached to each release from v1.0.0 on, and
+A ready-to-run `drochess.exe` is attached to each release after v0.4.0, and
 every build of `dev` offers one under "Artifacts" on its
 [Build run](https://github.com/TymDrogin/drochess/actions/workflows/build.yml?query=branch%3Adev).
 See the [user guide](docs/USER_GUIDE.md#1-downloading-or-building).

@@ -1,9 +1,13 @@
 # Roadmap
 
 How the engine goes from `v0.1.0` (hand-written: partial move generation, no
-search, no UCI) to "plays complete legal games in the console, in a GUI and on
-Lichess". The design choices behind it are in [DECISIONS.md](DECISIONS.md);
-the `Dn` references point there.
+search, no UCI) to "plays complete legal games in the console and in a GUI",
+and then makes it stronger. The design choices behind it are in
+[DECISIONS.md](DECISIONS.md); the `Dn` references point there.
+
+**Status (2026-12-15):** M0–M7 are done, so the engine counts as done (D1).
+Lichess (M8) is postponed (D3). The work now is
+[improving the engine](#improving-the-engine-next).
 
 ## How we work
 
@@ -125,8 +129,10 @@ recorded in `docs/PROGRESS.md` (D18).
 
 The search stays at a fixed depth (`go` searches 4 half-moves, about 50 ms
 a move). Changed 2026-12-14: time management, quiescence search, MVV-LVA
-capture ordering and piece-square tables moved to "After M8" below, to keep
-the search simple until the engine is documented and on Lichess.
+capture ordering and piece-square tables moved to after M8, to keep
+the search simple until the engine is documented and on Lichess. Changed
+2026-12-15: they are now the next work, in
+[Improving the engine](#improving-the-engine-next).
 
 **Done line (D1):** a 20-game match against itself with no illegal moves,
 crashes or clock losses; it beats the random mover every game. Release
@@ -152,16 +158,29 @@ Written once the code has settled and before the engine goes on Lichess (D29).
    publishes it to GitHub Pages on every merge to `dev`, so the
    site always matches the latest code.
 
-## M8: Lichess → release **v1.0.0**
+## M8: Lichess (postponed)
 
+Postponed 2026-12-15 (D3), so the work can go into improving the engine
+first. When it is picked up again, the release that puts the engine on
+Lichess was planned as **v1.0.0**.
+
+0. Done: a ready-to-run Windows `drochess.exe`, built in CI for every pull
+   request and attached to every published release (PR #50).
 1. Set-up guide, added to the user guide: create the bot account and API
    token (done by the author), install lichess-bot, and configure it with our
    engine.
 2. Play a few casual games; fix whatever turns up.
 
-## After M8
+## Improving the engine (next)
 
-Search and evaluation features taken out of M6 (2026-12-14), in this order:
+The engine plays complete legal games, so the work turns to making it
+stronger and faster. Each feature is measured on its own (D18): a match
+against the previous build and a row in `docs/PROGRESS.md`. The scope, the
+order and how the work is split into milestones and releases are agreed with
+the author before it starts.
+
+The candidates, starting with the search and evaluation features taken out of
+M6 (2026-12-14), in the order D18 sets:
 
 1. Iterative deepening with time management (`wtime`, `btime`, `winc`,
    `binc`, `movestogo`, `movetime`), trying the previous depth's best move
@@ -186,6 +205,7 @@ Search and evaluation features taken out of M6 (2026-12-14), in this order:
 - **When does `dev` get merged into `main`?** `main` is the default branch on
   GitHub. Proposal: merge `dev` into `main` at each release, so `main`
   always holds the latest released version.
-- **Version numbers.** The releases proposed above are v0.2.0 (plays legal
-  moves), v0.3.0 (searches; the done line), v0.4.0 (documented) and v1.0.0
-  (on Lichess). Change them as you like.
+- **Version numbers.** Released so far: v0.2.0 (plays legal moves), v0.3.0
+  (searches; the done line) and v0.4.0 (documented). v1.0.0 was meant for
+  Lichess, which is postponed; the releases for the improvement work are
+  still to be chosen.

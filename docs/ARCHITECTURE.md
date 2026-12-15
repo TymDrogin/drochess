@@ -243,7 +243,7 @@ second on one thread.
 counts material (D19): pawn 100, knight 320, bishop 330, rook 500, queen 900,
 in **centipawns** (hundredths of a pawn). The score is always from the side
 to move's point of view: positive means the side to move is ahead. Piece-square
-tables, which also reward good squares, are planned for after M8.
+tables, which also reward good squares, are planned next (see the roadmap).
 
 ### Search
 
@@ -286,8 +286,8 @@ the middle of an exchange. In the example in section 1, after `e2e4` it plays
 `d7d5` and reports −100: at depth 4 it may see a pawn lost without seeing it
 won back one move later. This is the *horizon effect*. Quiescence search (keep
 searching captures at the leaves), move ordering (MVV-LVA), piece-square
-tables, iterative deepening and time management are planned for after M8
-(see the roadmap).
+tables, iterative deepening and time management are planned next (see the
+roadmap).
 
 ### Measuring
 

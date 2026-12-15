@@ -9,9 +9,9 @@ rather than deleting it.
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | **"Done" means the engine plays complete legal games**: in the console, in a UCI GUI and on Lichess. No strength target. | First make it work; strength is a separate, later goal. |
+| D1 | **"Done" means the engine plays complete legal games**: in the console and in a UCI GUI. No strength target. | First make it work; strength is a separate, later goal. Changed 2026-12-15: Lichess taken out of the definition (it is postponed, D3). With M0–M7 finished the engine counts as done, and the work turns to improving it. |
 | D2 | **Standard chess only.** No Chess960 or other variants. Castling squares stay hard-coded. | Not planned; keeps castling simple. |
-| D3 | **Lichess comes last**, through the official `lichess-bot` bridge in front of our UCI engine. | No Lichess code in Rust; connect only once everything is tested. |
+| D3 | **Lichess is postponed.** When it comes, it goes through the official `lichess-bot` bridge in front of our UCI engine. | No Lichess code in Rust; connect only once everything is tested. Changed 2026-12-15: postponed by the author (was "Lichess comes last", roadmap M8), so that the work can go into improving the engine first. The Windows `drochess.exe` build, done for M8, stays. |
 
 ## Project structure
 
@@ -41,8 +41,8 @@ rather than deleting it.
 |---|---|---|
 | D16 | **Configuration is an `EngineConfig` struct** with `Default`, set in code and through UCI `setoption`. | Switch configurations fast, including from GUIs, lichess-bot and match tools, without recompiling. |
 | D17 | **One standard-input loop** speaking UCI, plus the debug commands `d` (display the board), `perft N`, `bench` and `play` (a console game against the engine). | The standard engine convention, with one code path. |
-| D18 | **Search features arrive one at a time**, each measured: negamax → alpha-beta → iterative deepening with time management → quiescence → MVV-LVA capture ordering. Each is a `setoption` toggle where it makes sense. | See what each feature is worth in strength and speed. Changed 2026-12-14: M6 stops after alpha-beta and draw detection, with a fixed search depth; the rest (and piece-square tables, D19) comes after M8, so the search stays simple until the engine is documented and on Lichess. |
-| D19 | **Evaluation is material plus piece-square tables.** Tapered (middlegame/endgame) tables are a later `EvalKind` option. | Material-only play is aimless. Changed 2026-12-14: material only until after M8 (see D18). |
+| D18 | **Search features arrive one at a time**, each measured: negamax → alpha-beta → iterative deepening with time management → quiescence → MVV-LVA capture ordering. Each is a `setoption` toggle where it makes sense. | See what each feature is worth in strength and speed. Changed 2026-12-14: M6 stops after alpha-beta and draw detection, with a fixed search depth; the rest (and piece-square tables, D19) comes after M8, so the search stays simple until the engine is documented and on Lichess. Changed 2026-12-15: with Lichess postponed (D3), these features are the next work, in the roadmap's "Improving the engine". |
+| D19 | **Evaluation is material plus piece-square tables.** Tapered (middlegame/endgame) tables are a later `EvalKind` option. | Material-only play is aimless. Changed 2026-12-14: material only until after M8 (see D18). Changed 2026-12-15: piece-square tables are back in the plan, with the other improvements (see D18). |
 | D20 | **Draws: threefold repetition (via a history of Zobrist hashes) and the 50-move rule** are scored as 0. | Needed for honest play; depends on independent Zobrist keys. |
 | D28 | **Random numbers at run time come from the `fastrand` crate** (seedable, no dependencies of its own); the `Seed` option replays them. Zobrist keys keep their own compile-time xorshift (as in Stockfish), since no crate runs at compile time. Added 2026-12-14. | Don't reinvent a generator many features will need; `rand` would add six crates. |
 

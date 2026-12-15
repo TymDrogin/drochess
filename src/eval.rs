@@ -1,6 +1,6 @@
 //! Evaluation: how good a position looks without searching further (D19).
 //!
-//! For now this counts material only. Piece-square tables come after M8 (roadmap).
+//! For now this counts material only. Piece-square tables are planned next (roadmap).
 //! Scores are in centipawns (a pawn is 100) and always from the side to
 //! move's point of view: positive means the side to move is better. That is
 //! what negamax needs, and Stockfish and Ethereal return scores the same way.
@@ -12,7 +12,7 @@ use crate::types::{PieceType, Side};
 pub type Score = i32;
 
 /// Piece values from Tomasz Michniewski's "Simplified Evaluation Function"
-/// on the Chess Programming Wiki, whose piece-square tables are planned for after M8.
+/// on the Chess Programming Wiki, whose piece-square tables are planned next (roadmap).
 /// Bishops are worth a little more than knights. The king has no material
 /// value: it is never captured.
 pub const PIECE_VALUES: [Score; 6] = [100, 320, 330, 500, 900, 0];
