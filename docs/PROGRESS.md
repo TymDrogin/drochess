@@ -194,6 +194,19 @@ the code looks like. Notes on each row follow the tables.
   (±10.6 %), +0.1 %: unchanged within noise, as expected, since perft still
   uses `legal_moves`. Memory is unchanged at 2.7 MB (`Position` is no bigger,
   D32).
+- **M9.5 (not merged):** a fixed-size `MoveList` (256 moves and a count, 520
+  bytes, on the stack) instead of a `Vec` per position (PR #60, closed).
+  Same search (43,653,997 bench nodes), but no gain: next to `dev`, averages
+  of 10 runs, `bench` 27.7 M (±2.1 %) → 27.0 M (±1.5 %) nodes/s, −2.5 %;
+  `perft 6` 46.5 M (±10.4 %) → 46.1 M (±5.7 %), −0.9 %, both within noise.
+  Valgrind on `bench 4` showed why: in `dev`, `malloc` and `free` were only
+  1.6 % of the instructions (glibc recycles freed blocks cheaply), and the
+  `MoveList` spent 1.0 % copying itself when returned and 0.6 % zero-filling
+  its array (no `unsafe`, so no uninitialised memory); 1.4 % fewer
+  instructions in total. Most of the time is in `make_move` (32 %) and in
+  the search and evaluation (40 %). M9.6, the smaller remaining
+  allocations, was dropped for the same reason. No row, since the build was
+  not merged.
 
 ## How each column is measured
 
