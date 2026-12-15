@@ -123,12 +123,16 @@ milestone's last pull request is merged, so the PR count includes it.
 
 - **Speed:** `bench` (roadmap M5) searches a fixed set of positions to a fixed
   depth and reports nodes per second. The total node count is noted too: it
-  only changes when search behaviour changes. Best of three runs. Speeds
-  from different machines don't compare, so `measure.py` also benches the
-  previous row's build on the same machine and prints the change.
+  only changes when search behaviour changes. The average of 10 runs (best
+  of three up to M7; changed 2026-12-15, since speeds vary by several percent
+  from run to run in the cloud). Speeds from different machines don't
+  compare, so `measure.py` also benches the previous row's build on the same
+  machine, the two builds taking turns, and prints the change and each
+  build's run-to-run spread.
 - **Move generation:** raw move-generation speed, apart from the search:
-  start-position `perft 6` (119,060,324 leaves) in the UCI loop, best of
-  three runs, nodes per second as `perft` prints them. Perft counts the last
+  start-position `perft 6` (119,060,324 leaves) in the UCI loop, the average
+  of 10 runs (best of three up to M7), nodes per second as `perft` prints
+  them, compared with the previous row's build in the same way as Speed. Perft counts the last
   half-move without playing it and evaluates nothing, so this is always
   faster than `bench`; when it stays flat while `bench` drops, the search
   costs more per node, not the move generator. `v0.1.0` to M2 couldn't
