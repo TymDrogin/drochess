@@ -1,7 +1,8 @@
 //! Search: looking ahead to find the best move (D18).
 //!
 //! Negamax to a fixed depth with alpha-beta pruning: every legal move is
-//! tried, every reply to it, and so on, the leaves are scored by
+//! tried (legality is checked as each move is made, so a move that a cutoff
+//! skips costs nothing), every reply to it, and so on, the leaves are scored by
 //! [`evaluate`], and branches that can't change the result are skipped.
 //!
 //! "Negamax" is minimax written once instead of twice. Scores are always
@@ -26,7 +27,7 @@
 
 use crate::config::EngineConfig;
 use crate::eval::{evaluate, Score};
-use crate::movegen::{in_check, legal_moves};
+use crate::movegen::{in_check, legal_moves, make_legal, pseudo_legal_moves};
 use crate::position::Position;
 use crate::types::Move;
 
@@ -92,20 +93,21 @@ impl Searcher {
         }
     }
 
-    /// Searches the position after `m` from the view of the side that moved:
-    /// the child's score, negated. `pos` goes on the history for the
-    /// child's repetition check.
-    fn search_move(
+    /// Searches `child`, the position after the side to move in `pos`
+    /// played a move, from the view of the side that moved: the child's
+    /// score, negated. `pos` goes on the history for the child's repetition
+    /// check.
+    fn search_child(
         &mut self,
         pos: &Position,
-        m: Move,
+        child: &Position,
         depth: u8,
         ply: Score,
         alpha: Score,
         beta: Score,
     ) -> Score {
         self.history.push(pos.zobrist_key);
-        let score = -self.negamax(&pos.make_move(m), depth - 1, ply + 1, -beta, -alpha);
+        let score = -self.negamax(child, depth - 1, ply + 1, -beta, -alpha);
         self.history.pop();
         score
     }
@@ -128,7 +130,8 @@ impl Searcher {
             } else {
                 -INFINITY
             };
-            let score = self.search_move(pos, m, depth, 0, alpha, INFINITY);
+            let child = pos.make_move(m);
+            let score = self.search_child(pos, &child, depth, 0, alpha, INFINITY);
             if score > best_score {
                 best_score = score;
                 best_moves.clear();
@@ -174,19 +177,25 @@ impl Searcher {
         if depth == 0 {
             return evaluate(pos);
         }
-        let moves = legal_moves(pos);
-        if moves.is_empty() {
-            return no_moves_score(pos, ply);
-        }
+        // Legality is checked as each move is made, so a move after a cutoff
+        // is never checked. The order is that of `legal_moves`.
         let mut best = -INFINITY;
-        for m in moves {
+        let mut searched_any = false;
+        for m in pseudo_legal_moves(pos) {
+            let Some(child) = make_legal(pos, m) else {
+                continue;
+            };
+            searched_any = true;
             // The child's window is ours flipped: its alpha is our -beta.
-            let score = self.search_move(pos, m, depth, ply, alpha, beta);
+            let score = self.search_child(pos, &child, depth, ply, alpha, beta);
             best = best.max(score);
             alpha = alpha.max(score);
             if self.alpha_beta && alpha >= beta {
                 break; // Cutoff: the opponent won't allow this position.
             }
+        }
+        if !searched_any {
+            return no_moves_score(pos, ply);
         }
         best
     }
