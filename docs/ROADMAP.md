@@ -214,7 +214,8 @@ order.
    size the compiler copies inline, and the `memcpy` call on every move
    made the engine about 40% slower. Moved to "Later", to come back with
    make/unmake; the 128-byte limit is now D32.
-4. **Legality only for the moves searched:** the search currently plays
+4. **Lazy legality check:** legality is checked only when the search
+   reaches a move, not for the whole list up front. The search currently plays
    every move twice, once in `legal_moves` to check that our king is safe
    and once to search it, and an alpha-beta cutoff throws away the checks of
    the moves it never reached. Instead, the search plays each pseudo-legal

@@ -294,7 +294,7 @@ root (us to move)            score = best of −(child scores)
   random. The root searches each move with its window one below the best
   score so far, so that ties aren't cut off and all of them are found. The
   `Seed` option makes the random choice repeatable (D28).
-- **Legality is checked lazily.** The search doesn't call `legal_moves` at
+- **Lazy legality check.** The search doesn't call `legal_moves` at
   interior nodes. It walks `pseudo_legal_moves`, makes each move once with
   `make_legal`, skips it if it left our king attacked, and otherwise searches
   that same child position. Each searched move is made once instead of twice,

@@ -1,7 +1,7 @@
 //! Search: looking ahead to find the best move (D18).
 //!
 //! Negamax to a fixed depth with alpha-beta pruning: every legal move is
-//! tried (legality is checked as each move is made, so a move that a cutoff
+//! tried (the lazy legality check: legality is checked as each move is made, so a move that a cutoff
 //! skips costs nothing), every reply to it, and so on, the leaves are scored by
 //! [`evaluate`], and branches that can't change the result are skipped.
 //!
@@ -177,7 +177,7 @@ impl Searcher {
         if depth == 0 {
             return evaluate(pos);
         }
-        // Legality is checked as each move is made, so a move after a cutoff
+        // Lazy legality check: each move is checked as it is made, so a move after a cutoff
         // is never checked. The order is that of `legal_moves`.
         let mut best = -INFINITY;
         let mut searched_any = false;
@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn node_counts_and_results_are_pinned() {
-        // Legality is checked as each move is made, not up front; the search
+        // Lazy legality check: legality is checked as each move is made, not up front; the search
         // must still visit exactly the same nodes and find the same moves.
         // The expected values were taken before that change.
         let cases: [(&str, u8, &[&str], Score, u64); 8] = [
