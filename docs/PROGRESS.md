@@ -19,6 +19,7 @@ the code looks like. Notes on each row follow the tables.
 | M7: documentation, `v0.4.0` | 2026-12-14 | 8.9 M (43,653,997 nodes) | 33 M | 0 (no engine change) | 494 KB (410 KB stripped) | 2.2 MB |
 | M9.1: magic bitboards | 2026-12-15 | 13.1 M (43,653,997 nodes) | 47 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
 | M9.2: PEXT (opt-in) | 2026-12-15 | 13.5 M (43,653,997 nodes) | 48 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
+| M9.4: legality only for searched moves | 2026-12-15 | 27.2 M (43,653,997 nodes) | 46 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
 
 ### Code
 
@@ -34,6 +35,7 @@ the code looks like. Notes on each row follow the tables.
 | M7: documentation, `v0.4.0` | 7 | 2,411 | 1,713 | 109 | 159 (+6 ignored) | 0 | 13 | 0 | 7 | 7.9 s |
 | M9.1: magic bitboards | 1 | 2,664 | 1,777 | 119 | 164 (+6 ignored) | 0 | 15 | 2 | 7 | 6.7 s |
 | M9.2: PEXT (opt-in) | 1 | 2,812 | 1,827 | 136 | 164 (+6 ignored) | 0 | 15 | 5 | 7 | 6.9 s |
+| M9.4: legality only for searched moves | 1 | 2,818 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 7.0 s |
 
 ### Notes
 
@@ -182,6 +184,16 @@ the code looks like. Notes on each row follow the tables.
   than the lookup saved. Hence D32 (keep `Position` within 128 bytes) and
   the board array's place in "Later", next to make/unmake. No row, since
   the build was not merged.
+- **M9.4:** the search checks a move's legality as it makes it, instead of
+  filtering the whole move list first (`legal_moves`) and then making each
+  kept move again to search it. Each searched move is now made once, and
+  moves after a cutoff are never checked. The search is unchanged: 43,653,997
+  bench nodes, same moves, and a new test pins scores, best moves and node
+  counts. Next to `dev`, averages of 10 runs: `bench` 13.2 M (±5.1 %) →
+  27.2 M (±5.8 %) nodes/s, +105 %. `perft 6` 45.8 M (±10.1 %) → 45.8 M
+  (±10.6 %), +0.1 %: unchanged within noise, as expected, since perft still
+  uses `legal_moves`. Memory is unchanged at 2.7 MB (`Position` is no bigger,
+  D32).
 
 ## How each column is measured
 
