@@ -29,7 +29,7 @@ const ENGINE_AUTHOR: &str = "Tym Drogin";
 /// The search depth of a `go` without `depth`, and of the engine's moves in
 /// `play`. With alpha-beta, depth 4 takes at most about 50 ms on the bench
 /// positions, quick enough for fast games; depth 5 can take half a second.
-/// Time management is planned for after M8 (roadmap).
+/// Time management is planned next (roadmap).
 pub const DEFAULT_GO_DEPTH: u8 = 4;
 
 /// What the engine remembers between commands.

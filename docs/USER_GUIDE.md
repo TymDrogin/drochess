@@ -18,7 +18,7 @@ inside, see [ARCHITECTURE.md](ARCHITECTURE.md); for the code, the
 No Rust needed: GitHub builds a ready-to-run `drochess.exe` for you.
 
 - **A release:** open the [Releases](https://github.com/TymDrogin/drochess/releases)
-  page and download `drochess.exe` from the release's files (from v1.0.0 on).
+  page and download `drochess.exe` from the release's files (releases after v0.4.0).
 - **The latest code:** open the
   [Build runs on `dev`](https://github.com/TymDrogin/drochess/actions/workflows/build.yml?query=branch%3Adev),
   click the newest green run and download **drochess-windows** under
@@ -98,7 +98,8 @@ engine matches.
 
 **Time controls:** Drochess doesn't manage its clock yet. Whatever time
 control the GUI sets, it searches 4 half-moves deep and answers, which takes
-at most about 50 ms per move. Time management is planned for after M8.
+at most about 50 ms per move. Time management is planned next (see the
+[roadmap](ROADMAP.md#improving-the-engine-next)).
 
 ## 4. UCI commands
 

@@ -37,7 +37,8 @@ pub enum Command {
         value: Option<String>,
     },
     /// `go [depth N]`. The clock arguments (`wtime`, `movetime` and the
-    /// rest) are ignored: the search runs to a fixed depth (roadmap, "After M8").
+    /// rest) are ignored: the search runs to a fixed depth. Time management
+    /// is planned next (roadmap).
     Go {
         /// How many moves deep to search; `None` means the default depth.
         depth: Option<u8>,
