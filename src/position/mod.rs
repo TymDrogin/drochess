@@ -1,13 +1,13 @@
 //! A whole game state: where the pieces are, whose move it is, castling
 //! rights, the en passant square, the move counters and the Zobrist hash.
 //!
-//! [`Position`] is small (128 bytes) and `Copy`. Making a move returns
+//! [`Position`] is small (192 bytes) and `Copy`. Making a move returns
 //! a new position instead of changing this one ("copy-make", D12), so there
 //! is no `unmake_move` to get wrong: the search simply keeps the old copy.
 //! Stockfish does the opposite (make/unmake on one board) to save copying;
 //! at Drochess's size the copy is cheap and much simpler.
 //!
-//! - [`board`]: the piece bitboards.
+//! - [`board`]: the piece bitboards and the square array.
 //! - [`castling_rights`]: the four castling rights as bits.
 //! - [`zobrist`]: the position's 64-bit hash.
 //! - FEN in and out: [`Position::from_fen`] and [`Position::to_fen`].
@@ -73,5 +73,14 @@ impl Position {
             full_move_count,
             zobrist_key,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn position_size_is_the_documented_one() {
+        // 128 bytes of bitboards and state, plus the 64-byte square array.
+        assert_eq!(std::mem::size_of::<super::Position>(), 192);
     }
 }

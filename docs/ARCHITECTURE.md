@@ -123,10 +123,18 @@ all of that colour's pieces. The per-colour ones repeat information, but
 move generation asks "where are my pieces?" constantly, so they are kept up
 to date instead of being recomputed.
 
+Next to the bitboards the board keeps a 64-entry array, one byte per square,
+holding the piece standing there (0 to 11, the same numbering as the
+bitboards) or a marker for an empty square. "Which piece is on e4?" is then
+one lookup instead of a scan of 12 bitboards; `make_move` asks that for every
+move. `add_piece`, `remove_piece` and `move_piece` update the bitboards and
+the array together, and debug builds check after every move that the two
+agree.
+
 A [`Position`](https://tymdrogin.github.io/drochess/drochess/position/struct.Position.html)
 is the board plus everything else a FEN string holds (side to move, castling
-rights, en passant square, move counters) and its Zobrist hash. It is 128
-bytes and `Copy`.
+rights, en passant square, move counters) and its Zobrist hash. It is 192
+bytes (64 of them the square array) and `Copy`.
 
 ### The Zobrist hash
 

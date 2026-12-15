@@ -23,6 +23,8 @@ impl Position {
             "incremental hash differs after {m} in {}",
             self.to_fen()
         );
+        #[cfg(debug_assertions)]
+        next.board.assert_consistent();
         next
     }
 
@@ -284,6 +286,64 @@ mod tests {
         assert_eq!(play(&fen, &["a1a2"]), "r3k2r/8/8/8/8/8/R7/4K2R b Kkq - 1 1");
         // Capturing the h8 rook also takes Black's kingside right.
         assert_eq!(play(&fen, &["h1h8"]), "r3k2R/8/8/8/8/8/8/R3K3 b Qq - 0 1");
+    }
+
+    /// Plays every generated move to depth 2 from `fen` and checks the square
+    /// array against the bitboards after each one.
+    fn check_array_two_plies(fen: &str) {
+        let pos = Position::from_fen(fen).unwrap();
+        pos.board.assert_consistent();
+        for m in pseudo_legal_moves(&pos) {
+            let child = pos.make_move(m);
+            child.board.assert_consistent();
+            for m2 in pseudo_legal_moves(&child) {
+                child.make_move(m2).board.assert_consistent();
+            }
+        }
+    }
+
+    #[test]
+    fn square_array_matches_bitboards_after_fen_and_moves() {
+        // Standard perft positions: captures, castling, en passant, promotion.
+        for fen in [
+            DEFAULT_FEN,
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+            "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+            "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+            "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+            "4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1",
+            "4k3/4p3/8/3P4/8/8/8/4K3 b - - 0 1",
+        ] {
+            check_array_two_plies(fen);
+        }
+    }
+
+    #[test]
+    fn square_array_after_specific_moves() {
+        let ep = Position::from_fen("4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1").unwrap();
+        let ep = ep.make_move(find(&ep, "e2", "e4", None));
+        let ep = ep.make_move(find(&ep, "d4", "e3", None));
+        ep.board.assert_consistent();
+        let e4 = Square::new_from_algebraic_notation("e4").unwrap();
+        assert_eq!(ep.board.get_piece_at_square(e4), None);
+
+        let castle = Position::from_fen(&format!("{CASTLING} w KQkq - 0 1")).unwrap();
+        let castle = castle.make_move(find(&castle, "e1", "g1", None));
+        castle.board.assert_consistent();
+        let f1 = Square::new_from_algebraic_notation("f1").unwrap();
+        assert_eq!(
+            castle.board.get_piece_at_square(f1),
+            Some((PieceType::Rook, Side::White))
+        );
+
+        let promo = Position::from_fen("n3k3/1P6/8/8/8/8/8/4K3 w - - 0 1").unwrap();
+        let promo = promo.make_move(find(&promo, "b7", "a8", Some(PieceType::Queen)));
+        promo.board.assert_consistent();
+        let a8 = Square::new_from_algebraic_notation("a8").unwrap();
+        assert_eq!(
+            promo.board.get_piece_at_square(a8),
+            Some((PieceType::Queen, Side::White))
+        );
     }
 
     #[test]

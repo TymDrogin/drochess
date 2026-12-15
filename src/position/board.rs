@@ -1,4 +1,9 @@
-//! The pieces on the board, as bitboards.
+//! The pieces on the board, as bitboards and as a square-indexed array.
+//!
+//! The bitboards answer "where are all the white knights?"; the array answers
+//! "which piece is on e4?" with one lookup. Every change goes through
+//! [`Board::add_piece`], [`Board::remove_piece`] or [`Board::move_piece`],
+//! which update both, so they cannot disagree.
 //!
 //! Removing a piece uses XOR (`pieces ^= mask`) rather than AND-NOT
 //! (`pieces &= !mask`). Both clear a bit that is set, but XOR would *set* a
@@ -14,6 +19,14 @@ use crate::types::{Bitboard, PieceType, Side, Square};
 /// The per-colour bitboards are redundant (they are the OR of six piece
 /// bitboards) but are kept up to date on every change, because move
 /// generation asks "which squares hold my pieces?" all the time.
+///
+/// The `squares` array is a second copy of the same information, one byte per
+/// square: the [`Board::piece_index`] of the piece standing there, or
+/// `EMPTY_SQUARE` for none. It makes [`Board::get_piece_at_square`] a single
+/// lookup, and costs 64 bytes in every copy of the board.
+///
+/// Change the fields only through the methods below. Writing to `pieces` or
+/// `occupancy` directly leaves the array out of step.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Board {
     /// Indexed by [`Board::piece_index`]: 0 to 5 are White's pawn to king,
@@ -21,12 +34,35 @@ pub struct Board {
     pub pieces: [Bitboard; PIECE_TYPES_NUM * 2],
     /// All of one side's pieces, indexed by side (0 = White, 1 = Black).
     pub occupancy: [Bitboard; 2],
+    /// What stands on each square (indexed by square number, a1 = 0): a
+    /// [`Board::piece_index`] from 0 to 11, or `EMPTY_SQUARE`.
+    squares: [u8; 64],
 }
+
+/// The value in the square array for a square with no piece on it.
+const EMPTY_SQUARE: u8 = u8::MAX;
+
+/// The piece for each [`Board::piece_index`], for decoding the square array.
+const PIECE_OF_INDEX: [(PieceType, Side); PIECE_TYPES_NUM * 2] = [
+    (PieceType::Pawn, Side::White),
+    (PieceType::Knight, Side::White),
+    (PieceType::Bishop, Side::White),
+    (PieceType::Rook, Side::White),
+    (PieceType::Queen, Side::White),
+    (PieceType::King, Side::White),
+    (PieceType::Pawn, Side::Black),
+    (PieceType::Knight, Side::Black),
+    (PieceType::Bishop, Side::Black),
+    (PieceType::Rook, Side::Black),
+    (PieceType::Queen, Side::Black),
+    (PieceType::King, Side::Black),
+];
 impl Default for Board {
     fn default() -> Self {
         Self {
             pieces: [Bitboard::EMPTY; PIECE_TYPES_NUM * 2],
             occupancy: [Bitboard::EMPTY; 2],
+            squares: [EMPTY_SQUARE; 64],
         }
     }
 }
@@ -42,23 +78,14 @@ impl Board {
         let bitboard = self.get_bitboard_of(pt, side);
         Square::from_bitboard(bitboard)
     }
-    /// The piece on `square`, or `None` if it is empty. Checks the twelve
-    /// bitboards in turn, so it is slower than a bitboard test; it is used
-    /// when a move is made and for display, not in move generation.
+    /// The piece on `square`, or `None` if it is empty: one lookup in the
+    /// square array.
+    #[inline(always)]
     pub fn get_piece_at_square(&self, square: Square) -> Option<(PieceType, Side)> {
-        self.pieces
-            .iter()
-            .enumerate()
-            .find(|&(_, &bitboard)| bitboard.contains(square))
-            .map(|(i, _)| {
-                let pt = PieceType::from_u8((i % PIECE_TYPES_NUM) as u8);
-                let side = if i < PIECE_TYPES_NUM {
-                    Side::White
-                } else {
-                    Side::Black
-                };
-                (pt, side)
-            })
+        match self.squares[square.get_index()] {
+            EMPTY_SQUARE => None,
+            i => Some(PIECE_OF_INDEX[i as usize]),
+        }
     }
     /// Puts a piece on `square`, which must be empty.
     #[inline(always)]
@@ -67,6 +94,7 @@ impl Board {
         self.pieces[Self::piece_index(pt, side)] |= piece_mask;
 
         self.occupancy[side as usize] |= piece_mask;
+        self.squares[square.get_index()] = Self::piece_index(pt, side) as u8;
     }
     /// Removes a piece that must be on `square` (see the module notes on XOR).
     #[inline]
@@ -76,6 +104,7 @@ impl Board {
         self.pieces[Self::piece_index(pt, side)] ^= piece_mask;
 
         self.occupancy[side as usize] ^= piece_mask;
+        self.squares[square.get_index()] = EMPTY_SQUARE;
     }
     /// Moves a piece from `from_square` to `to_square`. The piece must be on
     /// `from_square` and `to_square` must be empty: remove a captured piece
@@ -97,6 +126,33 @@ impl Board {
         // Place piece on the new square
         self.pieces[Self::piece_index(pt, side)] |= to_mask;
         self.occupancy[side as usize] |= to_mask;
+
+        self.squares[from_square.get_index()] = EMPTY_SQUARE;
+        self.squares[to_square.get_index()] = Self::piece_index(pt, side) as u8;
+    }
+
+    /// Checks that the square array and the bitboards describe the same
+    /// pieces. Used by `make_move` in debug builds and by tests.
+    pub fn assert_consistent(&self) {
+        for i in 0..64u8 {
+            let sq = Square::new(i);
+            let from_bitboards = self
+                .pieces
+                .iter()
+                .position(|bb| bb.contains(sq))
+                .map(|i| i as u8)
+                .unwrap_or(EMPTY_SQUARE);
+            assert_eq!(
+                self.squares[i as usize], from_bitboards,
+                "square array and bitboards disagree on square {i}"
+            );
+        }
+        for side in 0..2 {
+            let all = self.pieces[side * PIECE_TYPES_NUM..(side + 1) * PIECE_TYPES_NUM]
+                .iter()
+                .fold(Bitboard::EMPTY, |acc, &bb| acc | bb);
+            assert_eq!(self.occupancy[side], all, "occupancy of side {side} is off");
+        }
     }
 
     /// True when any piece, of either colour, stands on `square`.
@@ -191,6 +247,26 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn array_follows_add_remove_and_move() {
+        let mut board = Board::default();
+        board.assert_consistent();
+        let a = Square::new_from_algebraic_notation("a1").unwrap();
+        let b = Square::new_from_algebraic_notation("h8").unwrap();
+        board.add_piece(a, PieceType::Rook, Side::Black);
+        board.assert_consistent();
+        board.move_piece(a, b, PieceType::Rook, Side::Black);
+        board.assert_consistent();
+        assert_eq!(board.get_piece_at_square(a), None);
+        assert_eq!(
+            board.get_piece_at_square(b),
+            Some((PieceType::Rook, Side::Black))
+        );
+        board.remove_piece(b, PieceType::Rook, Side::Black);
+        board.assert_consistent();
+        assert_eq!(board, Board::default());
+    }
+
     #[test]
     fn test_move_piece() {
         let mut board = Board::default();
