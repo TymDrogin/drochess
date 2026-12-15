@@ -209,6 +209,11 @@ order.
    bitboards. It makes a `Position` 64 bytes bigger, which every copy-make
    pays for (D12). Merged only if it is faster; otherwise the pull request
    is closed and the result recorded in `docs/PROGRESS.md`.
+   **Done 2026-12-15: not merged** (PR #56). The lookup made `make_move`
+   about 25% cheaper, but `Position` grew from 128 to 192 bytes, past the
+   size the compiler copies inline, and the `memcpy` call on every move
+   made the engine about 40% slower. Moved to "Later", to come back with
+   make/unmake; the 128-byte limit is now D32.
 4. **Legality only for the moves searched:** the search currently plays
    every move twice, once in `legal_moves` to check that our king is safe
    and once to search it, and an alpha-beta cutoff throws away the checks of
@@ -253,6 +258,12 @@ order D18 sets:
   generation with pins and check masks (D11). Kept out of M9 as the hard
   items (2026-12-15).
 - Choosing PEXT at run time when the CPU supports it (see M9.2).
+- The board array from M9.3, once make/unmake replaces copy-make (or in a
+  form that keeps `Position` within 128 bytes, D32, such as 4 bits per
+  square with Stockfish's six piece-type and two colour bitboards).
+- A second, faster official build for newer CPUs (x86-64-v3: AVX2 and BMI2,
+  Intel from 2013 and AMD from 2015), next to the one that runs everywhere.
+  It would raise the inline-copy limit and allow PEXT in every such build.
 - Tapered (PeSTO-style) evaluation as an `EvalKind` option.
 - Move to Rust edition 2024 (D25).
 - Further search features: killer moves, history heuristic, null-move
