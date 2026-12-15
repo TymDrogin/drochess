@@ -17,16 +17,29 @@
 //! [`rook_attacks_by_rays`] and [`bishop_attacks_by_rays`] (D14). Those stay
 //! as the reference: a test checks every blocker set of every square against
 //! them.
+//!
+//! With the opt-in `pext` Cargo feature (roadmap M9.2), the public functions
+//! use the BMI2 `pext` instruction instead (the private `pext` module): the
+//! masked occupancy's bits, packed together, index the table directly. That
+//! needs a CPU with BMI2 and a build that enables it; the default build, and
+//! the official one, use magic bitboards on any x86-64 CPU (D14). The magic
+//! lookup stays compiled either way, so the tests check both.
 
 use std::sync::LazyLock;
 
 use crate::types::attacks::*;
 use crate::types::geometry::BOARD_NUM_OF_SQUARES;
 use crate::types::magics::*;
+#[cfg(feature = "pext")]
+use crate::types::pext;
 use crate::types::*;
+
+// With the `pext` feature, the magic table and lookups are used only by the
+// tests, which keep checking them; hence the `allow(dead_code)`s.
 
 /// The shared attack table for rooks and bishops, indexed by
 /// `offset + (masked occupancy × magic) >> shift`. Built on first use.
+#[cfg_attr(feature = "pext", allow(dead_code))]
 static ATTACK_TABLE: LazyLock<Box<[Bitboard]>> = LazyLock::new(build_attack_table);
 
 // Every index the lookups can compute is below TABLE_LEN, checked here at
@@ -41,13 +54,24 @@ const _: () = {
     }
 };
 
-/// Fills the magic attack table now instead of on first use, so the time it
+/// Fills the slider attack table now instead of on first use, so the time it
 /// takes (a few milliseconds) isn't counted in the first search. Calling it
 /// again does nothing.
+///
+/// In a build with the `pext` feature it fills the PEXT table instead, after
+/// checking that the CPU has BMI2: on one without, it prints why and exits
+/// the process.
 pub fn init() {
+    #[cfg(feature = "pext")]
+    {
+        pext::check_cpu();
+        pext::init();
+    }
+    #[cfg(not(feature = "pext"))]
     LazyLock::force(&ATTACK_TABLE);
 }
 
+#[cfg_attr(feature = "pext", allow(dead_code))]
 fn build_attack_table() -> Box<[Bitboard]> {
     // No slider ever attacks nothing, so EMPTY marks an unused entry.
     let mut table = vec![Bitboard::EMPTY; TABLE_LEN].into_boxed_slice();
@@ -74,6 +98,7 @@ fn build_attack_table() -> Box<[Bitboard]> {
 }
 
 /// Writes the attacks for every subset of `mask` into `square`'s slice.
+#[cfg_attr(feature = "pext", allow(dead_code))]
 fn fill_slice(
     table: &mut [Bitboard],
     square: Square,
@@ -103,6 +128,7 @@ fn fill_slice(
 }
 
 #[inline(always)]
+#[cfg_attr(feature = "pext", allow(dead_code))]
 const fn magic_index(masked_occupancy: u64, magic: Magic, bits: u32) -> usize {
     (masked_occupancy.wrapping_mul(magic.factor) >> (64 - bits)) as usize + magic.offset
 }
@@ -111,8 +137,8 @@ const fn magic_index(masked_occupancy: u64, magic: Magic, bits: u32) -> usize {
 /// blocker on each ray is included, whichever side it belongs to; the callers
 /// remove own pieces from the result afterwards.
 ///
-/// A magic-bitboard lookup; [`rook_attacks_by_rays`] gives the same answer
-/// the slow way.
+/// A magic-bitboard lookup (a PEXT lookup with the `pext` feature);
+/// [`rook_attacks_by_rays`] gives the same answer the slow way.
 ///
 /// ```
 /// use drochess::types::{sliders::rook_attacks, Bitboard, Square};
@@ -125,6 +151,27 @@ const fn magic_index(masked_occupancy: u64, magic: Magic, bits: u32) -> usize {
 /// ```
 #[inline]
 pub fn rook_attacks(square: Square, occupancy: Bitboard) -> Bitboard {
+    #[cfg(feature = "pext")]
+    return pext::rook_attacks(square, occupancy);
+    #[cfg(not(feature = "pext"))]
+    rook_attacks_magic(square, occupancy)
+}
+
+/// Squares a bishop on `square` attacks; see [`rook_attacks`]. A
+/// magic-bitboard lookup (PEXT with the `pext` feature), the same as
+/// [`bishop_attacks_by_rays`].
+#[inline]
+pub fn bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard {
+    #[cfg(feature = "pext")]
+    return pext::bishop_attacks(square, occupancy);
+    #[cfg(not(feature = "pext"))]
+    bishop_attacks_magic(square, occupancy)
+}
+
+/// [`rook_attacks`] by magic bitboards.
+#[inline(always)]
+#[cfg_attr(feature = "pext", allow(dead_code))]
+fn rook_attacks_magic(square: Square, occupancy: Bitboard) -> Bitboard {
     let sq = square.get_index();
     let index = magic_index(
         (occupancy & ROOK_MASKS[sq]).as_u64(),
@@ -137,10 +184,10 @@ pub fn rook_attacks(square: Square, occupancy: Bitboard) -> Bitboard {
     unsafe { *ATTACK_TABLE.get_unchecked(index) }
 }
 
-/// Squares a bishop on `square` attacks; see [`rook_attacks`]. A
-/// magic-bitboard lookup, the same as [`bishop_attacks_by_rays`].
-#[inline]
-pub fn bishop_attacks(square: Square, occupancy: Bitboard) -> Bitboard {
+/// [`bishop_attacks`] by magic bitboards.
+#[inline(always)]
+#[cfg_attr(feature = "pext", allow(dead_code))]
+fn bishop_attacks_magic(square: Square, occupancy: Bitboard) -> Bitboard {
     let sq = square.get_index();
     let index = magic_index(
         (occupancy & BISHOP_MASKS[sq]).as_u64(),
@@ -377,39 +424,86 @@ mod tests {
         }
     }
 
-    #[test]
-    fn magic_rook_matches_ray_walking_for_every_blocker_set() {
+    type Attacks = fn(Square, Bitboard) -> Bitboard;
+
+    /// Checks `lookup` against ray-walking for every blocker set of every
+    /// square, and also with pieces off the mask (which must change nothing).
+    /// Returns how many blocker sets it checked.
+    fn matches_ray_walking(
+        masks: &[Bitboard; 64],
+        lookup: Attacks,
+        by_rays: Attacks,
+        name: &str,
+    ) -> usize {
         let mut checked = 0;
         for index in 0..64u8 {
             let square = Square::new(index);
-            for_each_subset(ROOK_MASKS[index as usize], |blockers| {
+            let outside = !masks[index as usize];
+            for_each_subset(masks[index as usize], |blockers| {
                 assert_eq!(
-                    rook_attacks(square, blockers),
-                    rook_attacks_by_rays(square, blockers),
-                    "rook on {index}, blockers {blockers:?}"
+                    lookup(square, blockers),
+                    by_rays(square, blockers),
+                    "{name} on {index}, blockers {blockers:?}"
+                );
+                assert_eq!(
+                    lookup(square, blockers | outside),
+                    by_rays(square, blockers),
+                    "{name} on {index}, blockers {blockers:?} plus the board edge"
                 );
                 checked += 1;
             });
         }
-        // 4 corners × 2^12, 24 edge squares × 2^11, 36 inner squares × 2^10.
-        assert_eq!(checked, 4 * 4096 + 24 * 2048 + 36 * 1024);
+        checked
+    }
+
+    // 4 corners × 2^12, 24 edge squares × 2^11, 36 inner squares × 2^10.
+    const ROOK_BLOCKER_SETS: usize = 4 * 4096 + 24 * 2048 + 36 * 1024;
+    const BISHOP_BLOCKER_SETS: usize = 5248;
+
+    #[test]
+    fn magic_rook_matches_ray_walking_for_every_blocker_set() {
+        let checked = matches_ray_walking(
+            &ROOK_MASKS,
+            rook_attacks_magic,
+            rook_attacks_by_rays,
+            "rook",
+        );
+        assert_eq!(checked, ROOK_BLOCKER_SETS);
     }
 
     #[test]
     fn magic_bishop_matches_ray_walking_for_every_blocker_set() {
-        let mut checked = 0;
-        for index in 0..64u8 {
-            let square = Square::new(index);
-            for_each_subset(BISHOP_MASKS[index as usize], |blockers| {
-                assert_eq!(
-                    bishop_attacks(square, blockers),
-                    bishop_attacks_by_rays(square, blockers),
-                    "bishop on {index}, blockers {blockers:?}"
-                );
-                checked += 1;
-            });
-        }
-        assert_eq!(checked, 5248);
+        let checked = matches_ray_walking(
+            &BISHOP_MASKS,
+            bishop_attacks_magic,
+            bishop_attacks_by_rays,
+            "bishop",
+        );
+        assert_eq!(checked, BISHOP_BLOCKER_SETS);
+    }
+
+    #[cfg(feature = "pext")]
+    #[test]
+    fn pext_rook_matches_ray_walking_for_every_blocker_set() {
+        let checked = matches_ray_walking(
+            &ROOK_MASKS,
+            pext::rook_attacks,
+            rook_attacks_by_rays,
+            "rook",
+        );
+        assert_eq!(checked, ROOK_BLOCKER_SETS);
+    }
+
+    #[cfg(feature = "pext")]
+    #[test]
+    fn pext_bishop_matches_ray_walking_for_every_blocker_set() {
+        let checked = matches_ray_walking(
+            &BISHOP_MASKS,
+            pext::bishop_attacks,
+            bishop_attacks_by_rays,
+            "bishop",
+        );
+        assert_eq!(checked, BISHOP_BLOCKER_SETS);
     }
 
     #[test]
