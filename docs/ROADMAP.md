@@ -223,9 +223,12 @@ order.
 5. **Fixed-size move list (stage 1 of "no allocations"):** move generation
    fills a list on the stack (room for 256 moves; a chess position has at
    most 218) instead of allocating a `Vec` in every position (D15).
-6. **The remaining allocations (stage 2):** the smaller ones left after
-   item 5, such as the search's list of best moves. Measured on its own,
-   like every item.
+   **Done 2026-12-15: not merged** (PR #60). No measurable gain: allocating
+   and freeing the lists was only 1.6% of the engine's instructions (the
+   allocator recycles freed blocks cheaply), and the fixed list spent about
+   the same on copying and zero-filling its 520 bytes. Moved to "Later".
+6. ~~**The remaining allocations (stage 2)**~~: dropped 2026-12-15. M9.5
+   showed allocations cost at most 1.6%, and these smaller ones less.
 7. **Transposition table** (D31): remembers positions already searched, so
    the search reaches the same depth with less work. A UCI option `Hash`
    sets its size in MB, 16 by default; 0 turns it off. It is the one item
@@ -259,6 +262,9 @@ order D18 sets:
   generation with pins and check masks (D11). Kept out of M9 as the hard
   items (2026-12-15).
 - Choosing PEXT at run time when the CPU supports it (see M9.2).
+- The fixed-size move list from M9.5 (and the other small allocations),
+  for example together with make/unmake, filling a list the caller owns
+  so that it isn't copied when returned. Expect at most 1–2%.
 - The board array from M9.3, once make/unmake replaces copy-make (or in a
   form that keeps `Position` within 128 bytes, D32, such as 4 bits per
   square with Stockfish's six piece-type and two colour bitboards).
