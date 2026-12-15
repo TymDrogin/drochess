@@ -124,7 +124,8 @@ impl Searcher {
     fn best_moves(&mut self, pos: &Position, depth: u8) -> (Score, Vec<Move>) {
         let mut best_score = -INFINITY;
         let mut best_moves = Vec::new();
-        for m in legal_moves(pos) {
+        let moves = legal_moves(pos);
+        for &m in &moves {
             let alpha = if self.alpha_beta {
                 best_score - 1
             } else {
@@ -181,7 +182,8 @@ impl Searcher {
         // is never checked. The order is that of `legal_moves`.
         let mut best = -INFINITY;
         let mut searched_any = false;
-        for m in pseudo_legal_moves(pos) {
+        let moves = pseudo_legal_moves(pos);
+        for &m in &moves {
             let Some(child) = make_move_if_legal(pos, m) else {
                 continue;
             };

@@ -15,8 +15,8 @@ pub fn perft(pos: &Position, depth: u8) -> u64 {
         0 => 1,
         1 => legal_moves(pos).len() as u64,
         _ => legal_moves(pos)
-            .into_iter()
-            .map(|m| perft(&pos.make_move(m), depth - 1))
+            .iter()
+            .map(|&m| perft(&pos.make_move(m), depth - 1))
             .sum(),
     }
 }
@@ -29,8 +29,8 @@ pub fn perft_divide(pos: &Position, depth: u8) -> Vec<(Move, u64)> {
         return Vec::new();
     }
     legal_moves(pos)
-        .into_iter()
-        .map(|m| (m, perft(&pos.make_move(m), depth - 1)))
+        .iter()
+        .map(|&m| (m, perft(&pos.make_move(m), depth - 1)))
         .collect()
 }
 
