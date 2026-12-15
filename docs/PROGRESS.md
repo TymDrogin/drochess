@@ -18,6 +18,7 @@ the code looks like. Notes on each row follow the tables.
 | M6: search, `v0.3.0` | 2026-12-14 | 11.4 M (43,653,997 nodes) | 40 M | won 200 of 200 vs `v0.2.0` | 494 KB (410 KB stripped) | 2.0 MB |
 | M7: documentation, `v0.4.0` | 2026-12-14 | 8.9 M (43,653,997 nodes) | 33 M | 0 (no engine change) | 494 KB (410 KB stripped) | 2.2 MB |
 | M9.1: magic bitboards | 2026-12-15 | 13.1 M (43,653,997 nodes) | 47 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
+| M9.2: PEXT (opt-in) | 2026-12-15 | 13.5 M (43,653,997 nodes) | 48 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
 
 ### Code
 
@@ -32,6 +33,7 @@ the code looks like. Notes on each row follow the tables.
 | M6: search, `v0.3.0` | 4 | 2,407 | 1,713 | 107 | 156 (+6 ignored) | 0 | 10 | 0 | 7 | 6.8 s |
 | M7: documentation, `v0.4.0` | 7 | 2,411 | 1,713 | 109 | 159 (+6 ignored) | 0 | 13 | 0 | 7 | 7.9 s |
 | M9.1: magic bitboards | 1 | 2,664 | 1,777 | 119 | 164 (+6 ignored) | 0 | 15 | 2 | 7 | 6.7 s |
+| M9.2: PEXT (opt-in) | 1 | 2,812 | 1,827 | 136 | 164 (+6 ignored) | 0 | 15 | 5 | 7 | 6.9 s |
 
 ### Notes
 
@@ -136,6 +138,38 @@ the code looks like. Notes on each row follow the tables.
   `.unwrap()`s of the new doc example on `rook_attacks` (the ray-walking
   one kept its own). 5 new tests: the exhaustive rook and bishop checks,
   the full-board check, the table size, and that doc example.
+- **M9.2:** an opt-in `pext` Cargo feature: rook and bishop attacks index
+  per-square tables by the BMI2 `pext` instruction instead of magic numbers.
+  The row is the default (magic) build, whose engine code is unchanged:
+  next to `dev`, averages of 10 runs, `bench` 13.29 M (±0.9 %) → 13.53 M
+  (±1.0 %) nodes/s, `perft 6` 46.7 M (±4.1 %) → 48.1 M (±4.3 %), within
+  run-to-run noise; same 43,653,997 nodes. The default binary contains no
+  BMI2 instructions (checked with `objdump`). The PEXT build needs BMI2 at
+  compile time (`RUSTFLAGS="-C target-feature=+bmi2"`, a `compile_error!`
+  otherwise) and exits with a message on a CPU without it. Magic against
+  PEXT on an Intel Xeon @ 2.30 GHz (family 6, model 173, a Granite Rapids
+  cloud VM, fast `pext`), two rounds of 10 runs each, the builds taking
+  turns:
+
+  | | Magic (default) | PEXT |
+  |---|---|---|
+  | `bench`, round 1 | 12.96 M (±7.6 %) | 12.65 M (±8.1 %), −2.4 % |
+  | `bench`, round 2 | 12.70 M (±7.5 %) | 13.11 M (±6.1 %), +3.3 % |
+  | `perft 6`, round 1 | 47.3 M (±5.1 %) | 47.1 M (±4.0 %), −0.4 % |
+  | `perft 6`, round 2 | 43.9 M (±13.7 %) | 42.9 M (±8.8 %), −2.2 % |
+  | Node counts | 43,653,997; perft 119,060,324 | the same |
+  | Peak memory (`bench`) | 2.75 / 2.68 MB | 2.73 / 2.78 MB |
+  | Attack table | 90,498 entries (707 KB), shared slices | 107,648 entries (861 KB), one per blocker set |
+  | Release binary | 494,352 B (409,184 stripped) | 493,976 B (408,840 stripped) |
+
+  Conclusion: on this CPU PEXT is no faster than magic; the differences
+  change sign between rounds and are well inside the spread, so magic stays
+  the default (D14). The 3 new `unsafe` are in the PEXT module (the
+  intrinsic and its two table lookups, D30), counted although the default
+  build doesn't compile it; the same goes for its lines of code. The test
+  count is unchanged: the exhaustive checks now take the lookup as a
+  parameter, and the PEXT versions (2 tests plus a table-size test) run
+  only with `--features pext`, in a new CI job.
 
 ## How each column is measured
 
