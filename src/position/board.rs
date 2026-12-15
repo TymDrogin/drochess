@@ -39,8 +39,7 @@ impl Board {
     /// The same squares as [`Board::get_bitboard_of`], as a list.
     #[inline(always)]
     pub fn get_squares_of(&self, pt: PieceType, side: Side) -> Vec<Square> {
-        let bitboard = self.get_bitboard_of(pt, side);
-        Square::from_bitboard(bitboard)
+        self.get_bitboard_of(pt, side).collect()
     }
     /// The piece on `square`, or `None` if it is empty. Checks the twelve
     /// bitboards in turn, so it is slower than a bitboard test; it is used

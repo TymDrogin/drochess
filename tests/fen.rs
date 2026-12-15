@@ -15,39 +15,39 @@ fn rights_of(castling: &str) -> drochess::position::castling_rights::CastlingRig
 #[test]
 fn castling_all_four_rights() {
     let r = rights_of("KQkq");
-    assert!(r.can_castle_kingside(Side::White));
-    assert!(r.can_castle_queenside(Side::White));
-    assert!(r.can_castle_kingside(Side::Black));
-    assert!(r.can_castle_queenside(Side::Black));
+    assert!(r.has_kingside(Side::White));
+    assert!(r.has_queenside(Side::White));
+    assert!(r.has_kingside(Side::Black));
+    assert!(r.has_queenside(Side::Black));
 }
 
 #[test]
 fn castling_black_only() {
     let r = rights_of("kq");
-    assert!(!r.can_castle(Side::White));
-    assert!(r.can_castle_kingside(Side::Black));
-    assert!(r.can_castle_queenside(Side::Black));
+    assert!(!r.has_any(Side::White));
+    assert!(r.has_kingside(Side::Black));
+    assert!(r.has_queenside(Side::Black));
 }
 
 #[test]
 fn castling_dash_means_none() {
     let r = rights_of("-");
-    assert!(!r.can_castle(Side::White));
-    assert!(!r.can_castle(Side::Black));
+    assert!(!r.has_any(Side::White));
+    assert!(!r.has_any(Side::Black));
 }
 
 #[test]
 fn castling_partial_fields() {
     let r = rights_of("KQ");
-    assert!(r.can_castle_kingside(Side::White));
-    assert!(r.can_castle_queenside(Side::White));
-    assert!(!r.can_castle(Side::Black));
+    assert!(r.has_kingside(Side::White));
+    assert!(r.has_queenside(Side::White));
+    assert!(!r.has_any(Side::Black));
 
     let r = rights_of("Kq");
-    assert!(r.can_castle_kingside(Side::White));
-    assert!(!r.can_castle_queenside(Side::White));
-    assert!(!r.can_castle_kingside(Side::Black));
-    assert!(r.can_castle_queenside(Side::Black));
+    assert!(r.has_kingside(Side::White));
+    assert!(!r.has_queenside(Side::White));
+    assert!(!r.has_kingside(Side::Black));
+    assert!(r.has_queenside(Side::Black));
 }
 
 #[test]

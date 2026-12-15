@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::time::Instant;
 
 use super::Uci;
-use crate::movegen::{attackers_to, in_check, legal_moves, perft_divide};
+use crate::movegen::{attackers_to, is_in_check, legal_moves, perft_divide};
 use crate::types::{Move, PieceType, Side, Square};
 
 impl Uci {
@@ -101,7 +101,7 @@ impl Uci {
     fn game_result(&self) -> Option<String> {
         let pos = &self.position;
         if legal_moves(pos).is_empty() {
-            if !in_check(pos) {
+            if !is_in_check(pos) {
                 return Some("Stalemate. Draw.".to_string());
             }
             let winner = match pos.side_to_move.opposite() {

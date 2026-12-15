@@ -27,7 +27,7 @@
 
 use crate::config::EngineConfig;
 use crate::eval::{evaluate, Score};
-use crate::movegen::{in_check, legal_moves, make_move_if_legal, pseudo_legal_moves};
+use crate::movegen::{is_in_check, legal_moves, make_move_if_legal, pseudo_legal_moves};
 use crate::position::Position;
 use crate::types::Move;
 
@@ -204,7 +204,7 @@ impl Searcher {
 /// The score when the side to move has no legal move: checkmated if in
 /// check, otherwise stalemate, which is a draw.
 fn no_moves_score(pos: &Position, ply: Score) -> Score {
-    if in_check(pos) {
+    if is_in_check(pos) {
         -(MATE - ply)
     } else {
         0
