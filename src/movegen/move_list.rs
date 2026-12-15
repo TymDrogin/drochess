@@ -15,7 +15,7 @@ pub const MAX_MOVES: usize = 256;
 /// other slice methods work on it. Iterating by value (`for m in list`) yields
 /// the moves in the order they were pushed.
 ///
-/// There is no unsafe code (D30): the array starts out filled with a placeholder
+/// This is safe Rust (D30): the array starts out filled with a placeholder
 /// move, and only the first `len` entries are ever visible.
 #[derive(Clone)]
 pub struct MoveList {

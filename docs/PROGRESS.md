@@ -20,6 +20,7 @@ the code looks like. Notes on each row follow the tables.
 | M9.1: magic bitboards | 2026-12-15 | 13.1 M (43,653,997 nodes) | 47 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
 | M9.2: PEXT (opt-in) | 2026-12-15 | 13.5 M (43,653,997 nodes) | 48 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
 | M9.4: lazy legality check | 2026-12-15 | 27.2 M (43,653,997 nodes) | 46 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
+| M9.5: fixed-size move list | 2026-12-15 | 27.0 M (43,653,997 nodes) | 46 M | 0 (same search) | 495 KB (410 KB stripped) | 2.8 MB |
 
 ### Code
 
@@ -36,6 +37,7 @@ the code looks like. Notes on each row follow the tables.
 | M9.1: magic bitboards | 1 | 2,664 | 1,777 | 119 | 164 (+6 ignored) | 0 | 15 | 2 | 7 | 6.7 s |
 | M9.2: PEXT (opt-in) | 1 | 2,812 | 1,827 | 136 | 164 (+6 ignored) | 0 | 15 | 5 | 7 | 6.9 s |
 | M9.4: lazy legality check | 1 | 2,818 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 7.0 s |
+| M9.5: fixed-size move list | 1 | 2,905 | 1,947 | 139 | 171 (+6 ignored) | 0 | 15 | 5 | 7 | 7.2 s |
 
 ### Notes
 
@@ -194,6 +196,21 @@ the code looks like. Notes on each row follow the tables.
   (±10.6 %), +0.1 %: unchanged within noise, as expected, since perft still
   uses `legal_moves`. Memory is unchanged at 2.7 MB (`Position` is no bigger,
   D32).
+- **M9.5 (fixed-size move list; not faster):** `pseudo_legal_moves` and
+  `legal_moves` return a `MoveList`, 256 moves on the stack, instead of a
+  `Vec` allocated for every position. The search is unchanged: 43,653,997
+  bench nodes, same moves in the same order, same perft counts.
+  `size_of::<MoveList>()` is 520 bytes (512 for the moves, 8 for the length).
+  No `unsafe`: the array is filled with a placeholder move at the start of
+  every list, which costs about as much as the allocation it replaces.
+  Next to `dev`, averages of 10 runs: `bench` 27.7 M (±2.1 %) → 27.0 M
+  (±1.5 %) nodes/s, −2.5 %; `perft 6` 46.5 M (±10.4 %) → 46.1 M (±5.7 %),
+  −0.9 %. So neither is faster than `dev` by more than its spread; `bench`
+  is slightly slower. A first version that iterated the list by value
+  (copying 520 bytes per node) was −5.2 % and −3.3 %; iterating by
+  reference in the search and perft recovered part of it. Peak memory
+  2.7 MB → 2.8 MB (noise: the list is on the stack and small). The `unsafe`
+  cell reads 5, as at M9.4.
 
 ## How each column is measured
 
