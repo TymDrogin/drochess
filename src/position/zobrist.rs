@@ -88,26 +88,26 @@ pub static KEYS: ZobristKeys = generate_keys();
 pub struct Zobrist;
 impl Zobrist {
     /// Computes the hash of a position from scratch.
-    pub fn hash(game: &Position) -> u64 {
+    pub fn hash(pos: &Position) -> u64 {
         let mut hash: u64 = 0;
 
         for i in 0..PIECE_TYPES_NUM {
             let piece_type = PieceType::from_u8(i as u8);
-            for sq in game.board.get_bitboard_of(piece_type, Side::White) {
+            for sq in pos.board.get_bitboard_of(piece_type, Side::White) {
                 hash ^= KEYS.pieces[i][sq.get_index()];
             }
-            for sq in game.board.get_bitboard_of(piece_type, Side::Black) {
+            for sq in pos.board.get_bitboard_of(piece_type, Side::Black) {
                 hash ^= KEYS.pieces[i + PIECE_TYPES_NUM][sq.get_index()];
             }
         }
 
-        hash ^= KEYS.castling[game.castling_rights.as_u8() as usize];
+        hash ^= KEYS.castling[pos.castling_rights.as_u8() as usize];
 
-        if let Some(ep) = game.en_passant {
+        if let Some(ep) = pos.en_passant {
             hash ^= KEYS.en_passant[ep.get_file() as usize];
         }
 
-        if game.side_to_move == Side::Black {
+        if pos.side_to_move == Side::Black {
             hash ^= KEYS.black_to_move;
         }
 

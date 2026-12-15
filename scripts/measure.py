@@ -9,7 +9,8 @@ is measured" in that file.
 
 `--old` names the previous row's build (default: the latest version tag).
 Its bench and `perft 6` run next to this build's, on the same machine, so the speeds
-can be compared; an old build without `bench` is skipped. The PR count is
+can be compared; an old build without `bench` is skipped. Each speed is the
+average of 10 runs, the two builds taking turns. The PR count is
 the pull requests merged since that tag.
 
 Needs tokei (`cargo install tokei`) and a C compiler (`cc`), for the peak
@@ -26,11 +27,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import statistics
 import time
 
 from match import build_ref, latest_tag  # scripts/match.py
 
 BINARY = "target/release/drochess"
+# Speeds are the average of this many runs (cloud machines are noisy).
+SPEED_RUNS = 10
 PROGRESS = "docs/PROGRESS.md"
 
 # Reading a child's peak memory from Python itself would include Python's
@@ -70,12 +74,6 @@ def bench(binary):
     return int(nodes.group(1)), int(nps.group(1))
 
 
-def best_bench(binary, runs=3):
-    """The fastest of a few runs: noise only ever slows a run down."""
-    results = [bench(binary) for _ in range(runs)]
-    if None in results:
-        return None
-    return results[0][0], max(nps for _, nps in results)
 
 
 def perft_speed(binary):
@@ -86,10 +84,25 @@ def perft_speed(binary):
     return int(nps.group(1)) if nps else None
 
 
-def best_perft_speed(binary, runs=3):
-    """The fastest of a few `perft 6` runs, or None without `perft`."""
-    results = [perft_speed(binary) for _ in range(runs)]
-    return None if None in results else max(results)
+def average_speeds(new_binary, old_binary, measure):
+    """Runs `measure` SPEED_RUNS times on each build, taking turns so that a
+    slow spell of the machine hits both alike. Returns the list of results for
+    each build, or None for a build without the command."""
+    new, old = [], []
+    for _ in range(SPEED_RUNS):
+        new.append(measure(new_binary))
+        old.append(measure(old_binary))
+    return (None if None in new else new), (None if None in old else old)
+
+
+def mean(values):
+    return statistics.mean(values)
+
+
+def spread(values):
+    """How far the runs are from their average, in percent (the standard
+    deviation), so a reader can tell a real change from noise."""
+    return statistics.stdev(values) / statistics.mean(values) * 100
 
 
 def binary_size():
@@ -224,14 +237,13 @@ def main():
 
     print("Clean release builds (3 runs)...", flush=True)
     build = release_build_seconds()
-    print("Bench, size and memory...", flush=True)
     os.makedirs("target/match", exist_ok=True)
-    new_bench = best_bench(BINARY)
     old_binary = build_ref(old_ref)
-    old_bench = best_bench(old_binary)
-    print("Perft...", flush=True)
-    new_perft = best_perft_speed(BINARY)
-    old_perft = best_perft_speed(old_binary)
+    print(f"Bench, {SPEED_RUNS} runs of each build...", flush=True)
+    new_bench, old_bench = average_speeds(BINARY, old_binary, bench)
+    print(f"Perft 6, {SPEED_RUNS} runs of each build...", flush=True)
+    new_perft, old_perft = average_speeds(BINARY, old_binary, perft_speed)
+    print("Size and memory...", flush=True)
     size, stripped = binary_size()
     memory = peak_memory_mb()
     print("Tests, clippy and line counts...", flush=True)
@@ -246,10 +258,11 @@ def main():
         unsafes = count_in_engine(engine, r"\bunsafe\b")
     strength = elo(old_ref) if args.elo else "not measured"
 
-    nodes, nps = new_bench
+    nodes = new_bench[0][0]
+    nps = mean([n for _, n in new_bench])
     speed = f"{nps / 1e6:.1f} M ({thousands(nodes)} nodes)"
     date = datetime.date.today().isoformat()
-    movegen = f"{new_perft / 1e6:.0f} M"
+    movegen = f"{mean(new_perft) / 1e6:.0f} M"
     engine_row = (f"| {args.label} | {date} | {speed} | {movegen} | {strength} | "
                   f"{size} KB ({stripped} KB stripped) | {memory:.1f} MB |")
     tests_text = thousands(passed) + (f" (+{ignored} ignored)" if ignored else "")
@@ -259,17 +272,24 @@ def main():
 
     print("\nEngine table:\n" + engine_row)
     print("\nCode table:\n" + code_row)
+    new_bench_nps = [n for _, n in new_bench]
+    print(f"\nAverages of {SPEED_RUNS} runs; ± is the run-to-run spread.")
     if old_bench:
-        change = (new_bench[1] / old_bench[1] - 1) * 100
-        same = "same" if old_bench[0] == nodes else "different"
-        print(f"\nBench vs {old_ref} on this machine: {thousands(old_bench[1])} → "
-              f"{thousands(nps)} nodes/s ({change:+.1f}%), {same} node count")
+        old_nps = mean([n for _, n in old_bench])
+        change = (nps / old_nps - 1) * 100
+        same = "same" if old_bench[0][0] == nodes else "different"
+        print(f"Bench vs {old_ref} on this machine: "
+              f"{thousands(round(old_nps))} (±{spread([n for _, n in old_bench]):.1f}%) → "
+              f"{thousands(round(nps))} (±{spread(new_bench_nps):.1f}%) nodes/s "
+              f"({change:+.1f}%), {same} node count")
     else:
         print(f"\n{old_ref} has no bench command, so there is no speed to compare.")
     if old_perft:
-        change = (new_perft / old_perft - 1) * 100
-        print(f"Perft 6 vs {old_ref} on this machine: {thousands(old_perft)} → "
-              f"{thousands(new_perft)} nodes/s ({change:+.1f}%)")
+        change = (mean(new_perft) / mean(old_perft) - 1) * 100
+        print(f"Perft 6 vs {old_ref} on this machine: "
+              f"{thousands(round(mean(old_perft)))} (±{spread(old_perft):.1f}%) → "
+              f"{thousands(round(mean(new_perft)))} (±{spread(new_perft):.1f}%) nodes/s "
+              f"({change:+.1f}%)")
     if args.write:
         write_rows(engine_row, code_row)
         print(f"Rows added to {PROGRESS}.")

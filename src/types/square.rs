@@ -103,12 +103,6 @@ impl Square {
     pub const fn get_mask(&self) -> Bitboard {
         Bitboard::new(1u64 << self.0)
     }
-
-    /// All squares of a bitboard, from a1 towards h8.
-    #[inline(always)]
-    pub fn from_bitboard(bitboard: Bitboard) -> Vec<Square> {
-        bitboard.collect()
-    }
 }
 
 #[cfg(test)]
@@ -210,9 +204,9 @@ mod tests {
     }
 
     #[test]
-    fn test_get_squares_from_bitboard() {
+    fn test_collect_squares_from_bitboard() {
         let bitboard = (1u64 << 0) | (1u64 << 5) | (1u64 << 63);
-        let squares = Square::from_bitboard(Bitboard::new(bitboard));
+        let squares: Vec<Square> = Bitboard::new(bitboard).collect();
         let indices: Vec<u8> = squares.iter().map(|s| s.get_index() as u8).collect();
         assert_eq!(indices, vec![0, 5, 63]);
     }

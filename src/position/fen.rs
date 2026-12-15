@@ -3,7 +3,7 @@
 use crate::position::{
     board::*,
     castling_rights::{CastlingRights, CastlingSide},
-    make_move::en_passant_is_possible,
+    make_move::is_en_passant_possible,
     zobrist::*,
     Position,
 };
@@ -91,15 +91,15 @@ impl Position {
             return Err(FenError::InvalidNumOfElements(separated_fen.len()));
         }
 
-        let board = get_board(separated_fen[BOARD_LAYOUT])?;
-        let side_to_move = get_side_to_move(separated_fen[STARTING_SIDE])?;
-        let castling_rights = get_castling_rights(separated_fen[CASTLING_RIGHTS])?;
+        let board = parse_board(separated_fen[BOARD_LAYOUT])?;
+        let side_to_move = parse_side_to_move(separated_fen[STARTING_SIDE])?;
+        let castling_rights = parse_castling_rights(separated_fen[CASTLING_RIGHTS])?;
         // Like Stockfish, keep the en passant square only if a pawn can
         // actually capture onto it, so equal positions hash equally.
-        let en_passant = get_en_passant(separated_fen[EN_PASSANT], side_to_move)?
-            .filter(|&ep| en_passant_is_possible(&board, ep, side_to_move));
-        let half_move_clock = get_half_move_clock(separated_fen[HALF_MOVE_CLOCK])?;
-        let full_move_count = get_full_move_count(separated_fen[FULL_MOVE_COUNTER])?;
+        let en_passant = parse_en_passant(separated_fen[EN_PASSANT], side_to_move)?
+            .filter(|&ep| is_en_passant_possible(&board, ep, side_to_move));
+        let half_move_clock = parse_half_move_clock(separated_fen[HALF_MOVE_CLOCK])?;
+        let full_move_count = parse_full_move_count(separated_fen[FULL_MOVE_COUNTER])?;
 
         let mut game = Position::new(
             board,
@@ -150,10 +150,10 @@ impl Position {
         fen.push(SPACE);
         let rights = self.castling_rights;
         let castling: String = [
-            (rights.can_castle_kingside(Side::White), WHITE_KINGSIDE),
-            (rights.can_castle_queenside(Side::White), WHITE_QUEENSIDE),
-            (rights.can_castle_kingside(Side::Black), BLACK_KINGSIDE),
-            (rights.can_castle_queenside(Side::Black), BLACK_QUEENSIDE),
+            (rights.has_kingside(Side::White), WHITE_KINGSIDE),
+            (rights.has_queenside(Side::White), WHITE_QUEENSIDE),
+            (rights.has_kingside(Side::Black), BLACK_KINGSIDE),
+            (rights.has_queenside(Side::Black), BLACK_QUEENSIDE),
         ]
         .iter()
         .filter(|(has, _)| *has)
@@ -196,7 +196,7 @@ pub(super) fn piece_char(piece_type: PieceType, side: Side) -> char {
     }
 }
 
-fn get_board(s: &str) -> Result<Board, FenError> {
+fn parse_board(s: &str) -> Result<Board, FenError> {
     let fen_ranks: Vec<&str> = s.split(SPLITTER).collect();
     if fen_ranks.len() != 8 {
         return Err(FenError::PieceLayout(format!(
@@ -275,7 +275,7 @@ fn get_board(s: &str) -> Result<Board, FenError> {
 
     Ok(board)
 }
-fn get_side_to_move(s: &str) -> Result<Side, FenError> {
+fn parse_side_to_move(s: &str) -> Result<Side, FenError> {
     if s.len() != 1 {
         return Err(FenError::StartingSide);
     }
@@ -286,7 +286,7 @@ fn get_side_to_move(s: &str) -> Result<Side, FenError> {
         _ => Err(FenError::StartingSide),
     }
 }
-fn get_castling_rights(s: &str) -> Result<CastlingRights, FenError> {
+fn parse_castling_rights(s: &str) -> Result<CastlingRights, FenError> {
     let mut cr = CastlingRights::new();
     if s.len() == 1 && s.starts_with(DASH) {
         return Ok(cr);
@@ -310,7 +310,7 @@ fn get_castling_rights(s: &str) -> Result<CastlingRights, FenError> {
     }
     Ok(cr)
 }
-fn get_en_passant(s: &str, side_to_move: Side) -> Result<Option<Square>, FenError> {
+fn parse_en_passant(s: &str, side_to_move: Side) -> Result<Option<Square>, FenError> {
     if s.len() == 1 && s.starts_with(DASH) {
         return Ok(None);
     }
@@ -330,13 +330,13 @@ fn get_en_passant(s: &str, side_to_move: Side) -> Result<Option<Square>, FenErro
     }
     Ok(Some(square))
 }
-fn get_half_move_clock(s: &str) -> Result<u8, FenError> {
+fn parse_half_move_clock(s: &str) -> Result<u8, FenError> {
     match s.parse::<u8>() {
         Ok(x) => Ok(x),
         Err(_) => Err(FenError::HalfMoveClock),
     }
 }
-fn get_full_move_count(s: &str) -> Result<u16, FenError> {
+fn parse_full_move_count(s: &str) -> Result<u16, FenError> {
     match s.parse::<u16>() {
         Ok(x) => Ok(x),
         Err(_) => Err(FenError::FullMoveCounte),

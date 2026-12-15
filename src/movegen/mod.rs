@@ -8,6 +8,8 @@
 //!    is its list of target squares.
 //! 2. [`legal_moves`] plays each of them on a copy of the position and keeps
 //!    the ones after which our king is not attacked ([`is_square_attacked`]).
+//!    The search skips the list and calls [`make_move_if_legal`] on each move as it
+//!    reaches it, so moves a cutoff skips are never checked.
 //!
 //! This "generate, then filter" approach is simple and hard to get wrong. Top
 //! engines such as Stockfish generate legal moves directly using pins, which
@@ -64,24 +66,31 @@ pub fn pseudo_legal_moves(pos: &Position) -> Vec<Move> {
 
 /// Every legal move for the side to move (D11): the pseudo-legal moves that
 /// don't leave our own king attacked. Each one is played on a copy of the
-/// position to check. Castling is already fully checked when generated.
+/// position to check, by [`make_move_if_legal`]. Castling is already fully checked
+/// when generated.
 pub fn legal_moves(pos: &Position) -> Vec<Move> {
-    let us = pos.side_to_move;
     let mut moves = pseudo_legal_moves(pos);
-    moves.retain(|&m| {
-        let after = pos.make_move(m);
-        // A board without a king has nothing to leave in check.
-        match after.board.get_bitboard_of(PieceType::King, us).lsb() {
-            Some(king) => !is_square_attacked(&after, king, us.opposite()),
-            None => true,
-        }
-    });
+    moves.retain(|&m| make_move_if_legal(pos, m).is_some());
     moves
+}
+
+/// Plays the pseudo-legal move `m` on a copy of `pos` and returns the result,
+/// or `None` when it leaves our own king attacked (the move is illegal). The
+/// one legality test, shared by [`legal_moves`] and the search, which uses it
+/// to check a move only when it reaches it.
+pub fn make_move_if_legal(pos: &Position, m: Move) -> Option<Position> {
+    let us = pos.side_to_move;
+    let after = pos.make_move(m);
+    // A board without a king has nothing to leave in check.
+    match after.board.get_bitboard_of(PieceType::King, us).lsb() {
+        Some(king) if is_square_attacked(&after, king, us.opposite()) => None,
+        _ => Some(after),
+    }
 }
 
 /// Whether the side to move's king is attacked. A board without a king
 /// (only possible from a hand-made FEN) is never in check.
-pub fn in_check(pos: &Position) -> bool {
+pub fn is_in_check(pos: &Position) -> bool {
     let us = pos.side_to_move;
     pos.board
         .get_bitboard_of(PieceType::King, us)
@@ -276,7 +285,7 @@ fn castling_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
         (low..=high).all(|i| !is_square_attacked(pos, Square::new(i as u8), them))
     };
 
-    if rights.can_castle_kingside(us)
+    if rights.has_kingside(us)
         && (CASTLING_KINGSIDE_OCCUPANCY_MASK[side] & masks.occupancy).is_empty()
         && rooks.contains(Square::new(CASTLING_ROOK_KINGSIDE_START_INDEX[side]))
         && path_is_safe(CASTLING_KING_KINGSIDE_END_INDEX[side])
@@ -284,7 +293,7 @@ fn castling_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
         let king_end = Square::new(CASTLING_KING_KINGSIDE_END_INDEX[side]);
         moves.push(Move::encode(king_start, king_end, MoveFlags::KingCastle));
     }
-    if rights.can_castle_queenside(us)
+    if rights.has_queenside(us)
         && (CASTLING_QUEENSIDE_OCCUPANCY_MASK[side] & masks.occupancy).is_empty()
         && rooks.contains(Square::new(CASTLING_ROOK_QUEENSIDE_START_INDEX[side]))
         && path_is_safe(CASTLING_KING_QUEENSIDE_END_INDEX[side])

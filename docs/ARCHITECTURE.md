@@ -196,9 +196,29 @@ There is one function per piece type, all built from attack sets:
   compile time into tables (`KNIGHT_ATTACKS`, `KING_ATTACKS`), so a lookup is
   all it takes. The targets are `attacks & !own_pieces`.
 - **Bishops, rooks and queens** (sliders) depend on what blocks them. Drochess
-  walks each ray square by square until it hits a piece (D14). This is the
-  slowest part and the simplest to get right; "magic bitboards", a lookup
-  table indexed by the blockers, can replace it later and be tested against it.
+  looks them up with **magic bitboards** (M9.1): only the pieces on the
+  slider's rays matter (the blocker mask, without the board edge), and
+  multiplying those blockers by a per-square "magic" number and keeping the
+  top 12 bits (9 for a bishop) gives an index into a precomputed table of
+  attacks. The magic numbers are Volker Annuss's published "fixed shift"
+  set; the table (about 707 KB, rooks and bishops sharing it) is filled once
+  at start-up. It is filled by the original ray-walking functions
+  (`rook_attacks_by_rays`, `bishop_attacks_by_rays`), which walk each ray
+  square by square until they hit a piece (D14). They stay as the reference:
+  a test checks the lookup against them for every blocker set of every
+  square. A queen is a rook and a bishop together.
+
+  An opt-in build feature, `pext` (M9.2), swaps the magic multiply for the
+  BMI2 `pext` instruction, which picks out the blocker bits under the mask and
+  packs them into a number below 2^12 (2^9 for a bishop): an index with no
+  magic numbers and no shared slices. Its table has one entry per blocker set
+  of every square (107,648 entries, about 861 KB, also filled at start-up from
+  ray-walking). Magic stays the default and is what official builds and the
+  Windows `drochess.exe` use, because `pext` needs a CPU with BMI2 and is slow
+  on AMD before Zen 3 (D14). The PEXT build must be compiled with BMI2
+  enabled (it stops with an error otherwise) and refuses to start on a CPU
+  without it; see the user guide's "Building with PEXT". Both lookups are
+  tested against ray-walking for every blocker set.
 - **Pawns** are done for all pawns at once with shifts: one shift for single
   pushes, another for double pushes, two for captures, then masks for the
   last rank (promotions) and for the en passant square.
@@ -209,7 +229,9 @@ There is one function per piece type, all built from attack sets:
 ### Step 2: the legality filter
 
 Each move is played on a copy of the position (copy-make, D12), and the move
-is kept if our king is not attacked afterwards. That one check catches every
+is kept if our king is not attacked afterwards. `make_move_if_legal(pos, move)` does
+exactly this and returns the new position, or `None` for an illegal move;
+`legal_moves` is `make_move_if_legal` over every pseudo-legal move. That one check catches every
 case: pinned pieces, moving into check, ignoring a check, and the rare en
 passant capture that uncovers an attack along the rank.
 
@@ -243,7 +265,7 @@ second on one thread.
 counts material (D19): pawn 100, knight 320, bishop 330, rook 500, queen 900,
 in **centipawns** (hundredths of a pawn). The score is always from the side
 to move's point of view: positive means the side to move is ahead. Piece-square
-tables, which also reward good squares, are planned for after M8.
+tables, which also reward good squares, are planned next (see the roadmap).
 
 ### Search
 
@@ -272,6 +294,13 @@ root (us to move)            score = best of −(child scores)
   random. The root searches each move with its window one below the best
   score so far, so that ties aren't cut off and all of them are found. The
   `Seed` option makes the random choice repeatable (D28).
+- **Lazy legality check.** The search doesn't call `legal_moves` at
+  interior nodes. It walks `pseudo_legal_moves`, makes each move once with
+  `make_move_if_legal`, skips it if it left our king attacked, and otherwise searches
+  that same child position. Each searched move is made once instead of twice,
+  and the moves after a cutoff are never checked. The nodes visited and their
+  order are the same as before. The root, perft and UCI move parsing still
+  use the full `legal_moves` list.
 - **Mate.** A side with no legal moves is checkmated (score
   `−(32000 − distance)`, so a faster mate scores higher) or stalemated (0).
 - **Draws (D20).** A position that repeats an earlier one, in the game
@@ -286,8 +315,8 @@ the middle of an exchange. In the example in section 1, after `e2e4` it plays
 `d7d5` and reports −100: at depth 4 it may see a pawn lost without seeing it
 won back one move later. This is the *horizon effect*. Quiescence search (keep
 searching captures at the leaves), move ordering (MVV-LVA), piece-square
-tables, iterative deepening and time management are planned for after M8
-(see the roadmap).
+tables, iterative deepening and time management are planned next (see the
+roadmap).
 
 ### Measuring
 

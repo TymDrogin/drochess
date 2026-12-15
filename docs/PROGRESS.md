@@ -17,6 +17,10 @@ the code looks like. Notes on each row follow the tables.
 | M5: measuring | 2026-12-14 | 38.0 M (71,817,540 nodes) | 40 M | −16 ± 17 vs `v0.2.0` | 487 KB (403 KB stripped) | 2.1 MB |
 | M6: search, `v0.3.0` | 2026-12-14 | 11.4 M (43,653,997 nodes) | 40 M | won 200 of 200 vs `v0.2.0` | 494 KB (410 KB stripped) | 2.0 MB |
 | M7: documentation, `v0.4.0` | 2026-12-14 | 8.9 M (43,653,997 nodes) | 33 M | 0 (no engine change) | 494 KB (410 KB stripped) | 2.2 MB |
+| M9.1: magic bitboards | 2026-12-15 | 13.1 M (43,653,997 nodes) | 47 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
+| M9.2: PEXT (opt-in) | 2026-12-15 | 13.5 M (43,653,997 nodes) | 48 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
+| M9.4: lazy legality check | 2026-12-15 | 27.2 M (43,653,997 nodes) | 46 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
+| M9: performance, `v0.5.0` | 2026-12-15 | 22.9 M (43,653,997 nodes) | 41 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
 
 ### Code
 
@@ -30,6 +34,10 @@ the code looks like. Notes on each row follow the tables.
 | M5: measuring | 3 | 2,136 | 1,443 | 106 | 131 (+6 ignored) | 0 | 10 | 0 | 7 | 6.2 s |
 | M6: search, `v0.3.0` | 4 | 2,407 | 1,713 | 107 | 156 (+6 ignored) | 0 | 10 | 0 | 7 | 6.8 s |
 | M7: documentation, `v0.4.0` | 7 | 2,411 | 1,713 | 109 | 159 (+6 ignored) | 0 | 13 | 0 | 7 | 7.9 s |
+| M9.1: magic bitboards | 1 | 2,664 | 1,777 | 119 | 164 (+6 ignored) | 0 | 15 | 2 | 7 | 6.7 s |
+| M9.2: PEXT (opt-in) | 1 | 2,812 | 1,827 | 136 | 164 (+6 ignored) | 0 | 15 | 5 | 7 | 6.9 s |
+| M9.4: lazy legality check | 1 | 2,818 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 7.0 s |
+| M9: performance, `v0.5.0` | 11 | 2,813 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 8.3 s |
 
 ### Notes
 
@@ -114,6 +122,114 @@ the code looks like. Notes on each row follow the tables.
   3 new tests and 3 new "panic sites" are the same thing: the three code
   examples in the docs run as tests, and each calls `.unwrap()` on a value
   it knows is there. PRs 42 to 47 plus the release PR.
+- **M9.1:** rook, bishop and queen attacks by magic bitboards, using
+  Volker Annuss's published fixed-shift fancy magics
+  (<http://www.talkchess.com/forum/viewtopic.php?p=727500&t=64790>; the
+  Chess Programming Wiki couldn't be reached from the session, so the
+  numbers were taken from the `shakmaty` crate's copy, which credits the
+  same post). Rooks and bishops share one table: the published set spans
+  88,772 entries; ours has 90,498 (707 KB) so every index the lookup can
+  compute is in bounds without a check. It is filled at start-up from the
+  ray-walking functions, which stay as the reference an exhaustive test
+  compares against (D14). Next to `dev` on the same machine, averages of
+  10 runs: `bench` 11.20 M (±1.6 %) → 13.05 M (±1.8 %) nodes/s, +16.5 %,
+  same 43,653,997 nodes; `perft 6` 39.9 M (±1.8 %) → 47.2 M (±2.3 %),
+  +18.4 %. Perft counts and the search are unchanged, so no match was
+  played. The binary is the same size (494,840 → 494,304 bytes), since the
+  table isn't stored in it; peak memory during `bench` rose from 1.9 MB to
+  2.7 MB, mostly the table. The 2 `unsafe` are the two table lookups (D30), each
+  with a compile-time bounds proof. The 2 new panic sites are the
+  `.unwrap()`s of the new doc example on `rook_attacks` (the ray-walking
+  one kept its own). 5 new tests: the exhaustive rook and bishop checks,
+  the full-board check, the table size, and that doc example.
+- **M9.2:** an opt-in `pext` Cargo feature: rook and bishop attacks index
+  per-square tables by the BMI2 `pext` instruction instead of magic numbers.
+  The row is the default (magic) build, whose engine code is unchanged:
+  next to `dev`, averages of 10 runs, `bench` 13.29 M (±0.9 %) → 13.53 M
+  (±1.0 %) nodes/s, `perft 6` 46.7 M (±4.1 %) → 48.1 M (±4.3 %), within
+  run-to-run noise; same 43,653,997 nodes. The default binary contains no
+  BMI2 instructions (checked with `objdump`). The PEXT build needs BMI2 at
+  compile time (`RUSTFLAGS="-C target-feature=+bmi2"`, a `compile_error!`
+  otherwise) and exits with a message on a CPU without it. Magic against
+  PEXT on an Intel Xeon @ 2.30 GHz (family 6, model 173, a Granite Rapids
+  cloud VM, fast `pext`), two rounds of 10 runs each, the builds taking
+  turns:
+
+  | | Magic (default) | PEXT |
+  |---|---|---|
+  | `bench`, round 1 | 12.96 M (±7.6 %) | 12.65 M (±8.1 %), −2.4 % |
+  | `bench`, round 2 | 12.70 M (±7.5 %) | 13.11 M (±6.1 %), +3.3 % |
+  | `perft 6`, round 1 | 47.3 M (±5.1 %) | 47.1 M (±4.0 %), −0.4 % |
+  | `perft 6`, round 2 | 43.9 M (±13.7 %) | 42.9 M (±8.8 %), −2.2 % |
+  | Node counts | 43,653,997; perft 119,060,324 | the same |
+  | Peak memory (`bench`) | 2.75 / 2.68 MB | 2.73 / 2.78 MB |
+  | Attack table | 90,498 entries (707 KB), shared slices | 107,648 entries (861 KB), one per blocker set |
+  | Release binary | 494,352 B (409,184 stripped) | 493,976 B (408,840 stripped) |
+
+  Conclusion: on this CPU PEXT is no faster than magic; the differences
+  change sign between rounds and are well inside the spread, so magic stays
+  the default (D14). The 3 new `unsafe` are in the PEXT module (the
+  intrinsic and its two table lookups, D30), counted although the default
+  build doesn't compile it; the same goes for its lines of code. The test
+  count is unchanged: the exhaustive checks now take the lookup as a
+  parameter, and the PEXT versions (2 tests plus a table-size test) run
+  only with `--features pext`, in a new CI job.
+- **M9.3 (not merged):** a 64-square board array next to the bitboards,
+  so "which piece is on this square?" is one lookup (PR #56, closed). The
+  search was unchanged (43,653,997 bench nodes), but next to `dev`, averages
+  of 10 runs: `bench` 12.6 M (±12.1 %) → 7.3 M (±4.9 %) nodes/s, −42 %;
+  `perft 6` 49.1 M (±2.0 %) → 26.1 M (±8.3 %), −47 %. Counting
+  instructions with Valgrind (`perft 4`) showed why: `make_move` did about
+  25 % less work, as hoped, but `Position` grew from 128 to 192 bytes, and
+  above 128 bytes the compiler copies it with a call to `memcpy` instead of
+  a few inline moves, on every move (copy-make, D12). That call cost more
+  than the lookup saved. Hence D32 (keep `Position` within 128 bytes) and
+  the board array's place in "Later", next to make/unmake. No row, since
+  the build was not merged.
+- **M9.4 (the lazy legality check):** the search checks a move's legality as it makes it, instead of
+  filtering the whole move list first (`legal_moves`) and then making each
+  kept move again to search it. Each searched move is now made once, and
+  moves after a cutoff are never checked. The search is unchanged: 43,653,997
+  bench nodes, same moves, and a new test pins scores, best moves and node
+  counts. Next to `dev`, averages of 10 runs: `bench` 13.2 M (±5.1 %) →
+  27.2 M (±5.8 %) nodes/s, +105 %. `perft 6` 45.8 M (±10.1 %) → 45.8 M
+  (±10.6 %), +0.1 %: unchanged within noise, as expected, since perft still
+  uses `legal_moves`. Memory is unchanged at 2.7 MB (`Position` is no bigger,
+  D32).
+- **M9.5 (not merged):** a fixed-size `MoveList` (256 moves and a count, 520
+  bytes, on the stack) instead of a `Vec` per position (PR #60, closed).
+  Same search (43,653,997 bench nodes), but no gain: next to `dev`, averages
+  of 10 runs, `bench` 27.7 M (±2.1 %) → 27.0 M (±1.5 %) nodes/s, −2.5 %;
+  `perft 6` 46.5 M (±10.4 %) → 46.1 M (±5.7 %), −0.9 %, both within noise.
+  Valgrind on `bench 4` showed why: in `dev`, `malloc` and `free` were only
+  1.6 % of the instructions (glibc recycles freed blocks cheaply), and the
+  `MoveList` spent 1.0 % copying itself when returned and 0.6 % zero-filling
+  its array (no `unsafe`, so no uninitialised memory); 1.4 % fewer
+  instructions in total. Most of the time is in `make_move` (32 %) and in
+  the search and evaluation (40 %). M9.6, the smaller remaining
+  allocations, was dropped for the same reason. No row, since the build was
+  not merged.
+- **M9: performance, `v0.5.0`:** the milestone as a whole, measured next to
+  `v0.4.0` in one session (averages of 10 runs): `bench` 9.27 M (±1.9 %) →
+  22.92 M (±2.6 %) nodes/s, **+147 %** (2.47×), with the same 43,653,997
+  nodes; `perft 6` 32.7 M (±2.2 %) → 40.5 M (±1.8 %), **+24 %**. The gains
+  come from M9.1 (magic bitboards: `bench` +16.5 %, `perft 6` +18.4 %) and
+  M9.4 (lazy legality check: `bench` about 2×, perft unchanged, since perft
+  still lists every legal move); M9.2 (PEXT, opt-in) measured no different
+  from magic. Two experiments were not merged and are recorded above:
+  M9.3 (board array, −42 %: `Position` grew past 128 bytes, D32) and M9.5
+  (fixed-size move list, no gain: allocation was 1.6 % of the work); M9.6
+  was dropped and M9.7 (transposition table) moved to the search
+  milestones. Every released version in the same session (5 runs each):
+  `perft 6` v0.2.0 30.2 M, v0.3.0 31.6 M, v0.4.0 30.8 M, v0.5.0 35.5 M
+  (±13 %, noisy; the 10-run figure above is the one to quote); `bench`
+  v0.3.0 8.97 M, v0.4.0 8.69 M, v0.5.0 21.46 M, all with the same node
+  count. Strength: the search is unchanged, so no match. The binary is the
+  same size; peak memory grew from 2.2 MB to 2.7 MB with the 707 KB magic
+  table. `unsafe` 0 → 5: the 2 magic lookups and the 3 in the opt-in PEXT
+  code (D30). The PR count is the 10 PRs merged since `v0.4.0` (#50–#55,
+  #57–#59, #61; #56 and #60 were closed) plus this release PR, docs and
+  the Windows build included.
 
 ## How each column is measured
 
@@ -123,12 +239,16 @@ milestone's last pull request is merged, so the PR count includes it.
 
 - **Speed:** `bench` (roadmap M5) searches a fixed set of positions to a fixed
   depth and reports nodes per second. The total node count is noted too: it
-  only changes when search behaviour changes. Best of three runs. Speeds
-  from different machines don't compare, so `measure.py` also benches the
-  previous row's build on the same machine and prints the change.
+  only changes when search behaviour changes. The average of 10 runs (best
+  of three up to M7; changed 2026-12-15, since speeds vary by several percent
+  from run to run in the cloud). Speeds from different machines don't
+  compare, so `measure.py` also benches the previous row's build on the same
+  machine, the two builds taking turns, and prints the change and each
+  build's run-to-run spread.
 - **Move generation:** raw move-generation speed, apart from the search:
-  start-position `perft 6` (119,060,324 leaves) in the UCI loop, best of
-  three runs, nodes per second as `perft` prints them. Perft counts the last
+  start-position `perft 6` (119,060,324 leaves) in the UCI loop, the average
+  of 10 runs (best of three up to M7), nodes per second as `perft` prints
+  them, compared with the previous row's build in the same way as Speed. Perft counts the last
   half-move without playing it and evaluates nothing, so this is always
   faster than `bench`; when it stays flat while `bench` drops, the search
   costs more per node, not the move generator. `v0.1.0` to M2 couldn't

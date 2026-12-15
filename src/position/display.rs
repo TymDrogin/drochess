@@ -36,8 +36,8 @@ impl Display for Position {
         if PRINT_METADATA {
             writeln!(f)?;
             for (name, side) in [("White", Side::White), ("Black", Side::Black)] {
-                let kingside = self.castling_rights.can_castle_kingside(side);
-                let queenside = self.castling_rights.can_castle_queenside(side);
+                let kingside = self.castling_rights.has_kingside(side);
+                let queenside = self.castling_rights.has_queenside(side);
                 let text = match (kingside, queenside) {
                     (false, false) => "None",
                     (true, false) => "Kingside",

@@ -4,14 +4,32 @@ How to build Drochess, play against it, and use its commands. For how it works
 inside, see [ARCHITECTURE.md](ARCHITECTURE.md); for the code, the
 [API docs](https://tymdrogin.github.io/drochess/drochess/).
 
-1. [Building](#1-building)
+1. [Downloading or building](#1-downloading-or-building)
 2. [Running it](#2-running-it)
 3. [Using it in a chess GUI](#3-using-it-in-a-chess-gui)
 4. [UCI commands](#4-uci-commands)
 5. [Console commands](#5-console-commands)
 6. [Options](#6-options)
 
-## 1. Building
+## 1. Downloading or building
+
+### Download for Windows
+
+No Rust needed: GitHub builds a ready-to-run `drochess.exe` for you.
+
+- **A release:** open the [Releases](https://github.com/TymDrogin/drochess/releases)
+  page and download `drochess.exe` from the release's files (releases after v0.4.0).
+- **The latest code:** open the
+  [Build runs on `dev`](https://github.com/TymDrogin/drochess/actions/workflows/build.yml?query=branch%3Adev),
+  click the newest green run and download **drochess-windows** under
+  "Artifacts" (you must be signed in to GitHub). It is a zip holding
+  `drochess.exe`; such downloads are kept for 90 days.
+
+Windows may warn that the file comes from an unknown publisher, because it is
+not signed; choose "More info", then "Run anyway". Double-clicking it opens
+the console described in section 2; GUIs and lichess-bot start it themselves.
+
+### Build it yourself
 
 You need **Rust** (stable) and **git**.
 
@@ -41,6 +59,27 @@ Other useful commands:
 | `cargo test -- --ignored` | Also runs the slow, deep perft tests |
 | `cargo doc --open` | Builds the API docs and opens them in a browser |
 | `cargo run --release -- bench` | Runs the speed test and exits |
+
+### Building with PEXT
+
+The standard build looks up bishop, rook and queen moves with "magic
+bitboards", which work on any 64-bit PC. There is an optional build that uses
+the `pext` instruction instead, which CPUs from about 2013 on have (Intel
+Haswell and later, AMD Excavator and later; on AMD before Zen 3 it is slow).
+It plays exactly the same moves; it is there to compare speed. Build it with
+the `pext` feature and BMI2 switched on for the whole program:
+
+```sh
+RUSTFLAGS="-C target-feature=+bmi2" cargo build --release --features pext
+```
+
+(In Windows PowerShell: `$env:RUSTFLAGS="-C target-feature=+bmi2"` first,
+then the `cargo build` line.) `-C target-cpu=native` instead of
+`-C target-feature=+bmi2` works too, but then the binary only runs on CPUs
+like yours. Without either flag the build stops with an error that says so.
+A PEXT build started on a CPU without BMI2 prints a message and exits. To run
+its tests, set `RUSTDOCFLAGS` to the same value as well, since the code
+examples in the docs are compiled by `rustdoc`, which ignores `RUSTFLAGS`.
 
 ## 2. Running it
 
@@ -80,7 +119,8 @@ engine matches.
 
 **Time controls:** Drochess doesn't manage its clock yet. Whatever time
 control the GUI sets, it searches 4 half-moves deep and answers, which takes
-at most about 50 ms per move. Time management is planned for after M8.
+at most about 50 ms per move. Time management is planned next (see the
+[roadmap](ROADMAP.md#improving-the-engine-next)).
 
 ## 4. UCI commands
 

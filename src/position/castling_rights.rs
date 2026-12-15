@@ -48,24 +48,26 @@ impl CastlingRights {
         Self::flag(side, CastlingSide::Kingside) | Self::flag(side, CastlingSide::Queenside)
     }
 
-    /// True when `side` may still castle on `castling_side`.
+    /// True when `side` still has the right to castle on `castling_side`.
+    /// Having the right doesn't mean castling is possible right now: the
+    /// squares between king and rook must be empty and not attacked.
     #[inline(always)]
     pub fn has(&self, side: Side, castling_side: CastlingSide) -> bool {
         self.0 & Self::flag(side, castling_side) != 0
     }
-    /// True when `side` may still castle on at least one side.
+    /// True when `side` still has at least one castling right.
     #[inline(always)]
-    pub fn can_castle(&self, side: Side) -> bool {
+    pub fn has_any(&self, side: Side) -> bool {
         self.0 & Self::side_flags(side) != 0
     }
-    /// True when `side` may still castle king's side.
+    /// True when `side` still has the right to castle king's side.
     #[inline(always)]
-    pub fn can_castle_kingside(&self, side: Side) -> bool {
+    pub fn has_kingside(&self, side: Side) -> bool {
         self.has(side, CastlingSide::Kingside)
     }
-    /// True when `side` may still castle queen's side.
+    /// True when `side` still has the right to castle queen's side.
     #[inline(always)]
-    pub fn can_castle_queenside(&self, side: Side) -> bool {
+    pub fn has_queenside(&self, side: Side) -> bool {
         self.has(side, CastlingSide::Queenside)
     }
 
@@ -121,9 +123,9 @@ mod tests {
     fn black_rights_read_back_as_set() {
         let mut rights = CastlingRights::new();
         rights.add(Side::Black, CastlingSide::Kingside);
-        assert!(rights.can_castle_kingside(Side::Black));
-        assert!(!rights.can_castle_queenside(Side::Black));
-        assert!(!rights.can_castle(Side::White));
+        assert!(rights.has_kingside(Side::Black));
+        assert!(!rights.has_queenside(Side::Black));
+        assert!(!rights.has_any(Side::White));
     }
 
     #[test]
@@ -131,26 +133,26 @@ mod tests {
         let mut rights = CastlingRights::new();
         rights.add(Side::White, CastlingSide::Kingside);
         rights.add(Side::White, CastlingSide::Queenside);
-        assert!(!rights.can_castle(Side::Black));
+        assert!(!rights.has_any(Side::Black));
     }
 
     #[test]
     fn remove_clears_only_that_right() {
         let mut rights = CastlingRights::ALL;
         rights.remove(Side::White, CastlingSide::Queenside);
-        assert!(rights.can_castle_kingside(Side::White));
-        assert!(!rights.can_castle_queenside(Side::White));
-        assert!(rights.can_castle_kingside(Side::Black));
-        assert!(rights.can_castle_queenside(Side::Black));
+        assert!(rights.has_kingside(Side::White));
+        assert!(!rights.has_queenside(Side::White));
+        assert!(rights.has_kingside(Side::Black));
+        assert!(rights.has_queenside(Side::Black));
     }
 
     #[test]
     fn remove_side_clears_both_rights_of_that_side() {
         let mut rights = CastlingRights::ALL;
         rights.remove_side(Side::Black);
-        assert!(!rights.can_castle(Side::Black));
-        assert!(rights.can_castle_kingside(Side::White));
-        assert!(rights.can_castle_queenside(Side::White));
+        assert!(!rights.has_any(Side::Black));
+        assert!(rights.has_kingside(Side::White));
+        assert!(rights.has_queenside(Side::White));
     }
 
     #[test]
