@@ -90,7 +90,7 @@ pub fn make_move_if_legal(pos: &Position, m: Move) -> Option<Position> {
 
 /// Whether the side to move's king is attacked. A board without a king
 /// (only possible from a hand-made FEN) is never in check.
-pub fn in_check(pos: &Position) -> bool {
+pub fn is_in_check(pos: &Position) -> bool {
     let us = pos.side_to_move;
     pos.board
         .get_bitboard_of(PieceType::King, us)
@@ -285,7 +285,7 @@ fn castling_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
         (low..=high).all(|i| !is_square_attacked(pos, Square::new(i as u8), them))
     };
 
-    if rights.can_castle_kingside(us)
+    if rights.has_kingside(us)
         && (CASTLING_KINGSIDE_OCCUPANCY_MASK[side] & masks.occupancy).is_empty()
         && rooks.contains(Square::new(CASTLING_ROOK_KINGSIDE_START_INDEX[side]))
         && path_is_safe(CASTLING_KING_KINGSIDE_END_INDEX[side])
@@ -293,7 +293,7 @@ fn castling_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
         let king_end = Square::new(CASTLING_KING_KINGSIDE_END_INDEX[side]);
         moves.push(Move::encode(king_start, king_end, MoveFlags::KingCastle));
     }
-    if rights.can_castle_queenside(us)
+    if rights.has_queenside(us)
         && (CASTLING_QUEENSIDE_OCCUPANCY_MASK[side] & masks.occupancy).is_empty()
         && rooks.contains(Square::new(CASTLING_ROOK_QUEENSIDE_START_INDEX[side]))
         && path_is_safe(CASTLING_KING_QUEENSIDE_END_INDEX[side])

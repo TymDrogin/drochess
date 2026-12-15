@@ -69,7 +69,7 @@ impl Position {
             // Stockfish does the same, so equal positions hash equally.
             if flags == MoveFlags::DoublePawnPush {
                 let ep = behind(to, us);
-                if en_passant_is_possible(&self.board, ep, them) {
+                if is_en_passant_possible(&self.board, ep, them) {
                     self.en_passant = Some(ep);
                     self.zobrist_key ^= KEYS.en_passant[ep.get_file() as usize];
                 }
@@ -133,7 +133,7 @@ fn behind(square: Square, side: Side) -> Square {
 /// Whether a pawn of `capturer` stands where it could capture onto `ep`.
 /// These are the squares a pawn of the other colour on `ep` would attack.
 #[inline(always)]
-pub(crate) fn en_passant_is_possible(board: &Board, ep: Square, capturer: Side) -> bool {
+pub(crate) fn is_en_passant_possible(board: &Board, ep: Square, capturer: Side) -> bool {
     let pawns = board.get_bitboard_of(PieceType::Pawn, capturer);
     (PAWN_ATTACKS[capturer.opposite() as usize][ep.get_index()] & pawns).is_not_empty()
 }
