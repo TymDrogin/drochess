@@ -131,7 +131,7 @@ the code looks like. Notes on each row follow the tables.
   +18.4 %. Perft counts and the search are unchanged, so no match was
   played. The binary is the same size (494,840 → 494,304 bytes), since the
   table isn't stored in it; peak memory during `bench` rose from 1.9 MB to
-  2.6 MB, the table. The 2 `unsafe` are the two table lookups (D30), each
+  2.7 MB, mostly the table. The 2 `unsafe` are the two table lookups (D30), each
   with a compile-time bounds proof. The 2 new panic sites are the
   `.unwrap()`s of the new doc example on `rook_attacks` (the ray-walking
   one kept its own). 5 new tests: the exhaustive rook and bishop checks,
