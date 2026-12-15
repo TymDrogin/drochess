@@ -170,6 +170,18 @@ the code looks like. Notes on each row follow the tables.
   count is unchanged: the exhaustive checks now take the lookup as a
   parameter, and the PEXT versions (2 tests plus a table-size test) run
   only with `--features pext`, in a new CI job.
+- **M9.3 (not merged):** a 64-square board array next to the bitboards,
+  so "which piece is on this square?" is one lookup (PR #56, closed). The
+  search was unchanged (43,653,997 bench nodes), but next to `dev`, averages
+  of 10 runs: `bench` 12.6 M (±12.1 %) → 7.3 M (±4.9 %) nodes/s, −42 %;
+  `perft 6` 49.1 M (±2.0 %) → 26.1 M (±8.3 %), −47 %. Counting
+  instructions with Valgrind (`perft 4`) showed why: `make_move` did about
+  25 % less work, as hoped, but `Position` grew from 128 to 192 bytes, and
+  above 128 bytes the compiler copies it with a call to `memcpy` instead of
+  a few inline moves, on every move (copy-make, D12). That call cost more
+  than the lookup saved. Hence D32 (keep `Position` within 128 bytes) and
+  the board array's place in "Later", next to make/unmake. No row, since
+  the build was not merged.
 
 ## How each column is measured
 
