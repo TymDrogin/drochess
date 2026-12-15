@@ -9,6 +9,7 @@ pub mod attacks;
 mod bitboard;
 mod chess_move;
 pub mod geometry;
+mod magics;
 mod piece;
 pub mod sliders;
 mod square;

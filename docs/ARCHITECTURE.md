@@ -196,9 +196,17 @@ There is one function per piece type, all built from attack sets:
   compile time into tables (`KNIGHT_ATTACKS`, `KING_ATTACKS`), so a lookup is
   all it takes. The targets are `attacks & !own_pieces`.
 - **Bishops, rooks and queens** (sliders) depend on what blocks them. Drochess
-  walks each ray square by square until it hits a piece (D14). This is the
-  slowest part and the simplest to get right; "magic bitboards", a lookup
-  table indexed by the blockers, can replace it later and be tested against it.
+  looks them up with **magic bitboards** (M9.1): only the pieces on the
+  slider's rays matter (the blocker mask, without the board edge), and
+  multiplying those blockers by a per-square "magic" number and keeping the
+  top 12 bits (9 for a bishop) gives an index into a precomputed table of
+  attacks. The magic numbers are Volker Annuss's published "fixed shift"
+  set; the table (about 707 KB, rooks and bishops sharing it) is filled once
+  at start-up. It is filled by the original ray-walking functions
+  (`rook_attacks_by_rays`, `bishop_attacks_by_rays`), which walk each ray
+  square by square until they hit a piece (D14). They stay as the reference:
+  a test checks the lookup against them for every blocker set of every
+  square. A queen is a rook and a bishop together.
 - **Pawns** are done for all pawns at once with shifts: one shift for single
   pushes, another for double pushes, two for captures, then masks for the
   last rank (promotions) and for the en passant square.

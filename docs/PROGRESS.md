@@ -17,6 +17,7 @@ the code looks like. Notes on each row follow the tables.
 | M5: measuring | 2026-12-14 | 38.0 M (71,817,540 nodes) | 40 M | −16 ± 17 vs `v0.2.0` | 487 KB (403 KB stripped) | 2.1 MB |
 | M6: search, `v0.3.0` | 2026-12-14 | 11.4 M (43,653,997 nodes) | 40 M | won 200 of 200 vs `v0.2.0` | 494 KB (410 KB stripped) | 2.0 MB |
 | M7: documentation, `v0.4.0` | 2026-12-14 | 8.9 M (43,653,997 nodes) | 33 M | 0 (no engine change) | 494 KB (410 KB stripped) | 2.2 MB |
+| M9.1: magic bitboards | 2026-12-15 | 13.1 M (43,653,997 nodes) | 47 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
 
 ### Code
 
@@ -30,6 +31,7 @@ the code looks like. Notes on each row follow the tables.
 | M5: measuring | 3 | 2,136 | 1,443 | 106 | 131 (+6 ignored) | 0 | 10 | 0 | 7 | 6.2 s |
 | M6: search, `v0.3.0` | 4 | 2,407 | 1,713 | 107 | 156 (+6 ignored) | 0 | 10 | 0 | 7 | 6.8 s |
 | M7: documentation, `v0.4.0` | 7 | 2,411 | 1,713 | 109 | 159 (+6 ignored) | 0 | 13 | 0 | 7 | 7.9 s |
+| M9.1: magic bitboards | 1 | 2,664 | 1,777 | 119 | 164 (+6 ignored) | 0 | 15 | 2 | 7 | 6.7 s |
 
 ### Notes
 
@@ -114,6 +116,26 @@ the code looks like. Notes on each row follow the tables.
   3 new tests and 3 new "panic sites" are the same thing: the three code
   examples in the docs run as tests, and each calls `.unwrap()` on a value
   it knows is there. PRs 42 to 47 plus the release PR.
+- **M9.1:** rook, bishop and queen attacks by magic bitboards, using
+  Volker Annuss's published fixed-shift fancy magics
+  (<http://www.talkchess.com/forum/viewtopic.php?p=727500&t=64790>; the
+  Chess Programming Wiki couldn't be reached from the session, so the
+  numbers were taken from the `shakmaty` crate's copy, which credits the
+  same post). Rooks and bishops share one table: the published set spans
+  88,772 entries; ours has 90,498 (707 KB) so every index the lookup can
+  compute is in bounds without a check. It is filled at start-up from the
+  ray-walking functions, which stay as the reference an exhaustive test
+  compares against (D14). Next to `dev` on the same machine, averages of
+  10 runs: `bench` 11.20 M (±1.6 %) → 13.05 M (±1.8 %) nodes/s, +16.5 %,
+  same 43,653,997 nodes; `perft 6` 39.9 M (±1.8 %) → 47.2 M (±2.3 %),
+  +18.4 %. Perft counts and the search are unchanged, so no match was
+  played. The binary is the same size (494,840 → 494,304 bytes), since the
+  table isn't stored in it; peak memory during `bench` rose from 1.9 MB to
+  2.7 MB, mostly the table. The 2 `unsafe` are the two table lookups (D30), each
+  with a compile-time bounds proof. The 2 new panic sites are the
+  `.unwrap()`s of the new doc example on `rook_attacks` (the ray-walking
+  one kept its own). 5 new tests: the exhaustive rook and bishop checks,
+  the full-board check, the table size, and that doc example.
 
 ## How each column is measured
 
