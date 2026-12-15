@@ -18,9 +18,15 @@ rebuilt after every merge into `dev`.
 
 ## Status
 
-Release `v0.4.0` ("documented") is `v0.3.0`'s engine, fully documented. It
-speaks UCI, so it runs in any chess GUI (Cute Chess, Arena) or match tool,
-and it looks 4 half-moves ahead to pick its move.
+Release `v0.5.0` ("faster") searches about **2.5× faster** than `v0.4.0`
+and generates moves about a quarter faster, while playing exactly the same
+moves. It speaks UCI, so it runs in any chess GUI (Cute Chess, Arena) or
+match tool, and it looks 4 half-moves ahead to pick its move.
+
+- **Performance** (roadmap M9): magic bitboards for sliding pieces, an
+  opt-in PEXT build, and a lazy legality check in the search. What was
+  tried and why some ideas didn't pay off is in
+  [docs/PROGRESS.md](docs/PROGRESS.md).
 
 - **Documentation**: the [user guide](docs/USER_GUIDE.md) (building, GUIs,
   every command and option), the [architecture guide](docs/ARCHITECTURE.md)
@@ -28,18 +34,21 @@ and it looks 4 half-moves ahead to pick its move.
 
 - **Position**: bitboards, castling rights, en passant, Zobrist hashing, FEN in and out.
 - **Move generation**: fully legal, checked with perft on the six standard
-  test positions (about 40 million positions per second).
+  test positions (about 40 million positions per second in `perft 6`).
+  Slider attacks by magic bitboards, or PEXT in an opt-in build.
 - **UCI**: `uci`, `isready`, `ucinewgame`, `position`, `go`, `stop`, `quit`,
   `setoption` (options `Seed` and `AlphaBeta`).
 - **Search**: alpha-beta to a fixed depth (`go depth N`, 4 by default),
-  material evaluation, checkmate, stalemate, repetition and the 50-move rule.
+  material evaluation, checkmate, stalemate, repetition and the 50-move rule,
+  about 23 million positions per second in `bench`.
   See [docs/demos/M6.md](docs/demos/M6.md).
 - **Debug commands**: `d` (show the board), `perft N`, `bench [depth]`,
   `play [white|black]` (a console game). See [docs/demos/M4.md](docs/demos/M4.md)
   and [docs/demos/M5.md](docs/demos/M5.md) for examples.
-- **Not yet**: time management (the clock is ignored), quiescence search,
-  piece-square tables. These are the next work: see
-  [improving the engine](docs/ROADMAP.md#improving-the-engine-next) in the
+- **Not yet**: a transposition table, iterative deepening and time
+  management (the clock is ignored), quiescence search, piece-square tables.
+  These are the next work, the
+  [search milestones](docs/ROADMAP.md#search-milestones-s1-s2-) in the
   roadmap. Playing on Lichess is postponed.
 
 ## Libraries
