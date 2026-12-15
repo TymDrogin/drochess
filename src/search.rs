@@ -315,6 +315,72 @@ mod tests {
     }
 
     #[test]
+    fn node_counts_and_results_are_pinned() {
+        // Legality is checked as each move is made, not up front; the search
+        // must still visit exactly the same nodes and find the same moves.
+        // The expected values were taken before that change.
+        let cases: [(&str, u8, &[&str], Score, u64); 8] = [
+            (
+                crate::position::DEFAULT_FEN,
+                4,
+                &[
+                    "a2a3", "b2b3", "c2c3", "d2d3", "e2e3", "f2f3", "g2g3", "h2h3", "a2a4", "b2b4",
+                    "c2c4", "d2d4", "e2e4", "f2f4", "g2g4", "h2h4", "b1a3", "b1c3", "g1f3", "g1h3",
+                ],
+                0,
+                16_535,
+            ),
+            // Checkmate and stalemate at the root.
+            ("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", 3, &[], -MATE, 0),
+            ("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", 3, &[], 0, 0),
+            // Mate inside the tree: Ra8# is found at the second ply.
+            (
+                "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1",
+                4,
+                &["a1a8"],
+                MATE - 1,
+                1_662,
+            ),
+            // Stalemate inside the tree: Qf7 would stalemate, but Qf8# mates.
+            ("7k/8/6K1/8/8/8/8/5Q2 w - - 0 1", 2, &["f1f8"], MATE - 1, 51),
+            // White's king must deal with the rook's check on e-file.
+            (
+                "4r1k1/8/8/8/8/8/3P4/R3K3 w Q - 0 1",
+                4,
+                &["e1f2"],
+                100,
+                1_365,
+            ),
+            // The knight on e2 is pinned to its king.
+            (
+                "4r1k1/8/8/8/8/8/4N3/4K3 w - - 0 1",
+                4,
+                &["e1d1", "e1f1", "e1d2", "e1f2"],
+                -180,
+                1_451,
+            ),
+            (
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+                3,
+                &["e2a6"],
+                330,
+                15_779,
+            ),
+        ];
+        for (fen, depth, moves, score, nodes) in cases {
+            let pos = Position::from_fen(fen).unwrap();
+            let mut searcher = Searcher::new(&EngineConfig::default(), &[]);
+            let (found_score, found) = searcher.best_moves(&pos, depth);
+            let found: Vec<String> = found.iter().map(|m| m.to_uci()).collect();
+            assert_eq!(
+                (found, found_score, searcher.nodes),
+                (moves.iter().map(|m| m.to_string()).collect(), score, nodes),
+                "{fen} at depth {depth}"
+            );
+        }
+    }
+
+    #[test]
     fn same_seed_same_move() {
         let fen = crate::position::DEFAULT_FEN;
         assert_eq!(best_uci(fen, 2), best_uci(fen, 2));
