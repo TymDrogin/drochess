@@ -189,6 +189,14 @@ legal_moves(pos)
 
 ### Step 1: pseudo-legal moves
 
+The moves go into a `MoveList` (M9.5): an array of 256 `Move`s (512 bytes)
+plus a length, on the stack. No position has more than 218 legal moves, so
+256 leaves room for the pseudo-legal ones, and generating moves never touches
+the heap. It dereferences to a slice (`len`, `is_empty`, `iter`, indexing) and
+can be iterated by value. It is safe Rust (D30): the array starts out filled
+with a placeholder move that the slice view never shows. It is not stored in
+`Position`, which stays within 128 bytes (D32).
+
 There is one function per piece type, all built from attack sets:
 
 - **Knights and kings** always attack the same squares from a given square,
