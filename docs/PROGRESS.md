@@ -20,6 +20,7 @@ the code looks like. Notes on each row follow the tables.
 | M9.1: magic bitboards | 2026-12-15 | 13.1 M (43,653,997 nodes) | 47 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
 | M9.2: PEXT (opt-in) | 2026-12-15 | 13.5 M (43,653,997 nodes) | 48 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
 | M9.4: lazy legality check | 2026-12-15 | 27.2 M (43,653,997 nodes) | 46 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
+| M9: performance, `v0.5.0` | 2026-12-15 | 22.9 M (43,653,997 nodes) | 41 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
 
 ### Code
 
@@ -36,6 +37,7 @@ the code looks like. Notes on each row follow the tables.
 | M9.1: magic bitboards | 1 | 2,664 | 1,777 | 119 | 164 (+6 ignored) | 0 | 15 | 2 | 7 | 6.7 s |
 | M9.2: PEXT (opt-in) | 1 | 2,812 | 1,827 | 136 | 164 (+6 ignored) | 0 | 15 | 5 | 7 | 6.9 s |
 | M9.4: lazy legality check | 1 | 2,818 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 7.0 s |
+| M9: performance, `v0.5.0` | 11 | 2,813 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 8.3 s |
 
 ### Notes
 
@@ -207,6 +209,27 @@ the code looks like. Notes on each row follow the tables.
   the search and evaluation (40 %). M9.6, the smaller remaining
   allocations, was dropped for the same reason. No row, since the build was
   not merged.
+- **M9: performance, `v0.5.0`:** the milestone as a whole, measured next to
+  `v0.4.0` in one session (averages of 10 runs): `bench` 9.27 M (±1.9 %) →
+  22.92 M (±2.6 %) nodes/s, **+147 %** (2.47×), with the same 43,653,997
+  nodes; `perft 6` 32.7 M (±2.2 %) → 40.5 M (±1.8 %), **+24 %**. The gains
+  come from M9.1 (magic bitboards: `bench` +16.5 %, `perft 6` +18.4 %) and
+  M9.4 (lazy legality check: `bench` about 2×, perft unchanged, since perft
+  still lists every legal move); M9.2 (PEXT, opt-in) measured no different
+  from magic. Two experiments were not merged and are recorded above:
+  M9.3 (board array, −42 %: `Position` grew past 128 bytes, D32) and M9.5
+  (fixed-size move list, no gain: allocation was 1.6 % of the work); M9.6
+  was dropped and M9.7 (transposition table) moved to the search
+  milestones. Every released version in the same session (5 runs each):
+  `perft 6` v0.2.0 30.2 M, v0.3.0 31.6 M, v0.4.0 30.8 M, v0.5.0 35.5 M
+  (±13 %, noisy; the 10-run figure above is the one to quote); `bench`
+  v0.3.0 8.97 M, v0.4.0 8.69 M, v0.5.0 21.46 M, all with the same node
+  count. Strength: the search is unchanged, so no match. The binary is the
+  same size; peak memory grew from 2.2 MB to 2.7 MB with the 707 KB magic
+  table. `unsafe` 0 → 5: the 2 magic lookups and the 3 in the opt-in PEXT
+  code (D30). The PR count is the 10 PRs merged since `v0.4.0` (#50–#55,
+  #57–#59, #61; #56 and #60 were closed) plus this release PR, docs and
+  the Windows build included.
 
 ## How each column is measured
 

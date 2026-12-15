@@ -7,8 +7,10 @@ and then makes it stronger. The design choices behind it are in
 
 **Status (2026-12-15):** M0–M7 are done, so the engine counts as done (D1).
 Lichess (M8) is postponed (D3). The work now is
-[improving the engine](#improving-the-engine-next), starting with
-[M9: Performance](#m9-performance--release-v050).
+[improving the engine](#improving-the-engine-next):
+[M9: Performance](#m9-performance--release-v050) is done (release
+**v0.5.0**), and the
+[search milestones](#search-milestones-s1-s2-) come next.
 
 ## How we work
 
@@ -241,9 +243,28 @@ order.
    - the usual 200-game match against the previous build, which shows
      whether the moves that differ are any worse.
 
-Then release **v0.5.0**.
+   **Moved 2026-12-15 to the [search milestones](#search-milestones-s1-s2-)**,
+   by the author's choice: it changes what the search does, and it pays off
+   most together with iterative deepening, which is a search feature too.
 
-### After M9: search and evaluation
+**Released v0.5.0 on 2026-12-15.** Items 1, 2 and 4 were merged, 3 and 5
+were measured and not merged, 6 was dropped and 7 moved. The search is
+unchanged (`bench` still visits 43,653,997 nodes), and the measurements are
+in `docs/PROGRESS.md`. What M9 taught us: the slider attacks and the
+double legality check were the costs worth removing; memory allocation was
+not (1.6% of the work), and `Position` must stay within 128 bytes while it
+is copied for every move (D32).
+
+### Search milestones (S1, S2, …)
+
+Search milestones are named S1, S2, … (decided 2026-12-15). Their order and
+scope are planned with the author before the first one starts. The
+candidates:
+
+0. Transposition table (D31, moved here from M9.7) and iterative deepening
+   without a clock (search depth 1, 2, … up to the set depth). They go
+   together: the table keeps each round's best moves, and the next round
+   searches them first.
 
 The search and evaluation features taken out of M6 (2026-12-14), in the
 order D18 sets:
