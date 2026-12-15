@@ -7,7 +7,8 @@ and then makes it stronger. The design choices behind it are in
 
 **Status (2026-12-15):** M0–M7 are done, so the engine counts as done (D1).
 Lichess (M8) is postponed (D3). The work now is
-[improving the engine](#improving-the-engine-next).
+[improving the engine](#improving-the-engine-next), starting with
+[M9: Performance](#m9-performance--release-v050).
 
 ## How we work
 
@@ -174,13 +175,69 @@ Lichess was planned as **v1.0.0**.
 ## Improving the engine (next)
 
 The engine plays complete legal games, so the work turns to making it
-stronger and faster. Each feature is measured on its own (D18): a match
-against the previous build and a row in `docs/PROGRESS.md`. The scope, the
-order and how the work is split into milestones and releases are agreed with
-the author before it starts.
+faster (M9), then stronger. Each item is measured on its own (D18, D23):
+its own pull request and its own row in `docs/PROGRESS.md`.
 
-The candidates, starting with the search and evaluation features taken out of
-M6 (2026-12-14), in the order D18 sets:
+### M9: Performance → release **v0.5.0**
+
+Planned with the author on 2026-12-15. The goal is speed, both of the
+search (`bench`) and of move generation (`perft 6`). There is no numeric
+target: the milestone adds the common optimisations, one at a time, in this
+order.
+
+- **Measured** with `scripts/measure.py` (the average of 10 runs, next to
+  the previous build), plus a row in `docs/PROGRESS.md` per item.
+- **Same search:** items 1–6 must not change what the engine plays. The
+  perft counts and `bench`'s node count (43,653,997) stay identical, and
+  each pull request shows it.
+- **Limits:** no new dependencies; one build that runs on any x86-64 PC;
+  `unsafe` only for magic bitboards and PEXT (D30).
+- **Who:** each item is done in its own session, briefed by the coordinator
+  session, which also reviews the pull request before the author merges it.
+
+1. **Magic bitboards** for rook, bishop and queen attacks, with the best
+   published magic numbers (not our own search). The attack tables are
+   filled when the engine starts, so the binary doesn't grow by their size.
+   Ray-walking stays, as the reference the tests compare against (D14).
+2. **PEXT** slider attacks as an opt-in build feature, off in the official
+   build and the Windows `drochess.exe` (older CPUs lack the instruction).
+   Measured against magic, and both results recorded; magic stays the
+   default whatever the result (D14). Starting PEXT at run time when the CPU
+   has it is a possible later item.
+3. **Board array (experiment):** a 64-square array next to the bitboards,
+   so "which piece is on this square" is one lookup instead of a scan of 12
+   bitboards. It makes a `Position` 64 bytes bigger, which every copy-make
+   pays for (D12). Merged only if it is faster; otherwise the pull request
+   is closed and the result recorded in `docs/PROGRESS.md`.
+4. **Legality only for the moves searched:** the search currently plays
+   every move twice, once in `legal_moves` to check that our king is safe
+   and once to search it, and an alpha-beta cutoff throws away the checks of
+   the moves it never reached. Instead, the search plays each pseudo-legal
+   move once and skips it if our king is left in check.
+5. **Fixed-size move list (stage 1 of "no allocations"):** move generation
+   fills a list on the stack (room for 256 moves; a chess position has at
+   most 218) instead of allocating a `Vec` in every position (D15).
+6. **The remaining allocations (stage 2):** the smaller ones left after
+   item 5, such as the search's list of best moves. Measured on its own,
+   like every item.
+7. **Transposition table** (D31): remembers positions already searched, so
+   the search reaches the same depth with less work. A UCI option `Hash`
+   sets its size in MB, 16 by default; 0 turns it off. It is the one item
+   that changes the node count, so it is judged by time, not nodes per
+   second:
+   - `bench` with the table and without it (`Hash` 0) on the same build:
+     total time and nodes, and per position the time saved and whether the
+     best move is the same (a remembered result can come from another move
+     order, so a few may differ);
+   - the usual 200-game match against the previous build, which shows
+     whether the moves that differ are any worse.
+
+Then release **v0.5.0**.
+
+### After M9: search and evaluation
+
+The search and evaluation features taken out of M6 (2026-12-14), in the
+order D18 sets:
 
 1. Iterative deepening with time management (`wtime`, `btime`, `winc`,
    `binc`, `movestogo`, `movetime`), trying the previous depth's best move
@@ -192,9 +249,10 @@ M6 (2026-12-14), in the order D18 sets:
 
 ## Later (not scheduled)
 
-- Transposition table (reuses the Zobrist keys).
-- Magic bitboards or PEXT slider attacks, tested against ray-walking.
-- Fixed-size move list; make/unmake in place; fully legal generation.
+- Make/unmake in place instead of copy-make (D12), and fully legal move
+  generation with pins and check masks (D11). Kept out of M9 as the hard
+  items (2026-12-15).
+- Choosing PEXT at run time when the CPU supports it (see M9.2).
 - Tapered (PeSTO-style) evaluation as an `EvalKind` option.
 - Move to Rust edition 2024 (D25).
 - Further search features: killer moves, history heuristic, null-move
@@ -206,6 +264,5 @@ M6 (2026-12-14), in the order D18 sets:
   GitHub. Proposal: merge `dev` into `main` at each release, so `main`
   always holds the latest released version.
 - **Version numbers.** Released so far: v0.2.0 (plays legal moves), v0.3.0
-  (searches; the done line) and v0.4.0 (documented). v1.0.0 was meant for
-  Lichess, which is postponed; the releases for the improvement work are
-  still to be chosen.
+  (searches; the done line) and v0.4.0 (documented). M9 ends with v0.5.0.
+  v1.0.0 was meant for Lichess, which is postponed.
