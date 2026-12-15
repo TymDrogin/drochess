@@ -1,7 +1,8 @@
 //! Search: looking ahead to find the best move (D18).
 //!
 //! Negamax to a fixed depth with alpha-beta pruning: every legal move is
-//! tried, every reply to it, and so on, the leaves are scored by
+//! tried (the lazy legality check: legality is checked as each move is made, so a move that a cutoff
+//! skips costs nothing), every reply to it, and so on, the leaves are scored by
 //! [`evaluate`], and branches that can't change the result are skipped.
 //!
 //! "Negamax" is minimax written once instead of twice. Scores are always
@@ -26,7 +27,7 @@
 
 use crate::config::EngineConfig;
 use crate::eval::{evaluate, Score};
-use crate::movegen::{in_check, legal_moves};
+use crate::movegen::{in_check, legal_moves, make_move_if_legal, pseudo_legal_moves};
 use crate::position::Position;
 use crate::types::Move;
 
@@ -92,20 +93,21 @@ impl Searcher {
         }
     }
 
-    /// Searches the position after `m` from the view of the side that moved:
-    /// the child's score, negated. `pos` goes on the history for the
-    /// child's repetition check.
-    fn search_move(
+    /// Searches `child`, the position after the side to move in `pos`
+    /// played a move, from the view of the side that moved: the child's
+    /// score, negated. `pos` goes on the history for the child's repetition
+    /// check.
+    fn search_child(
         &mut self,
         pos: &Position,
-        m: Move,
+        child: &Position,
         depth: u8,
         ply: Score,
         alpha: Score,
         beta: Score,
     ) -> Score {
         self.history.push(pos.zobrist_key);
-        let score = -self.negamax(&pos.make_move(m), depth - 1, ply + 1, -beta, -alpha);
+        let score = -self.negamax(child, depth - 1, ply + 1, -beta, -alpha);
         self.history.pop();
         score
     }
@@ -128,7 +130,8 @@ impl Searcher {
             } else {
                 -INFINITY
             };
-            let score = self.search_move(pos, m, depth, 0, alpha, INFINITY);
+            let child = pos.make_move(m);
+            let score = self.search_child(pos, &child, depth, 0, alpha, INFINITY);
             if score > best_score {
                 best_score = score;
                 best_moves.clear();
@@ -174,19 +177,25 @@ impl Searcher {
         if depth == 0 {
             return evaluate(pos);
         }
-        let moves = legal_moves(pos);
-        if moves.is_empty() {
-            return no_moves_score(pos, ply);
-        }
+        // Lazy legality check: each move is checked as it is made, so a move after a cutoff
+        // is never checked. The order is that of `legal_moves`.
         let mut best = -INFINITY;
-        for m in moves {
+        let mut searched_any = false;
+        for m in pseudo_legal_moves(pos) {
+            let Some(child) = make_move_if_legal(pos, m) else {
+                continue;
+            };
+            searched_any = true;
             // The child's window is ours flipped: its alpha is our -beta.
-            let score = self.search_move(pos, m, depth, ply, alpha, beta);
+            let score = self.search_child(pos, &child, depth, ply, alpha, beta);
             best = best.max(score);
             alpha = alpha.max(score);
             if self.alpha_beta && alpha >= beta {
                 break; // Cutoff: the opponent won't allow this position.
             }
+        }
+        if !searched_any {
+            return no_moves_score(pos, ply);
         }
         best
     }
@@ -311,6 +320,72 @@ mod tests {
                 );
                 assert!(pruned.nodes <= plain.nodes, "{fen} at depth {depth}");
             }
+        }
+    }
+
+    #[test]
+    fn node_counts_and_results_are_pinned() {
+        // Lazy legality check: legality is checked as each move is made, not up front; the search
+        // must still visit exactly the same nodes and find the same moves.
+        // The expected values were taken before that change.
+        let cases: [(&str, u8, &[&str], Score, u64); 8] = [
+            (
+                crate::position::DEFAULT_FEN,
+                4,
+                &[
+                    "a2a3", "b2b3", "c2c3", "d2d3", "e2e3", "f2f3", "g2g3", "h2h3", "a2a4", "b2b4",
+                    "c2c4", "d2d4", "e2e4", "f2f4", "g2g4", "h2h4", "b1a3", "b1c3", "g1f3", "g1h3",
+                ],
+                0,
+                16_535,
+            ),
+            // Checkmate and stalemate at the root.
+            ("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", 3, &[], -MATE, 0),
+            ("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", 3, &[], 0, 0),
+            // Mate inside the tree: Ra8# is found at the second ply.
+            (
+                "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1",
+                4,
+                &["a1a8"],
+                MATE - 1,
+                1_662,
+            ),
+            // Stalemate inside the tree: Qf7 would stalemate, but Qf8# mates.
+            ("7k/8/6K1/8/8/8/8/5Q2 w - - 0 1", 2, &["f1f8"], MATE - 1, 51),
+            // White's king must deal with the rook's check on e-file.
+            (
+                "4r1k1/8/8/8/8/8/3P4/R3K3 w Q - 0 1",
+                4,
+                &["e1f2"],
+                100,
+                1_365,
+            ),
+            // The knight on e2 is pinned to its king.
+            (
+                "4r1k1/8/8/8/8/8/4N3/4K3 w - - 0 1",
+                4,
+                &["e1d1", "e1f1", "e1d2", "e1f2"],
+                -180,
+                1_451,
+            ),
+            (
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+                3,
+                &["e2a6"],
+                330,
+                15_779,
+            ),
+        ];
+        for (fen, depth, moves, score, nodes) in cases {
+            let pos = Position::from_fen(fen).unwrap();
+            let mut searcher = Searcher::new(&EngineConfig::default(), &[]);
+            let (found_score, found) = searcher.best_moves(&pos, depth);
+            let found: Vec<String> = found.iter().map(|m| m.to_uci()).collect();
+            assert_eq!(
+                (found, found_score, searcher.nodes),
+                (moves.iter().map(|m| m.to_string()).collect(), score, nodes),
+                "{fen} at depth {depth}"
+            );
         }
     }
 
