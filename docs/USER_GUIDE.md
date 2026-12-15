@@ -60,6 +60,27 @@ Other useful commands:
 | `cargo doc --open` | Builds the API docs and opens them in a browser |
 | `cargo run --release -- bench` | Runs the speed test and exits |
 
+### Building with PEXT
+
+The standard build looks up bishop, rook and queen moves with "magic
+bitboards", which work on any 64-bit PC. There is an optional build that uses
+the `pext` instruction instead, which CPUs from about 2013 on have (Intel
+Haswell and later, AMD Excavator and later; on AMD before Zen 3 it is slow).
+It plays exactly the same moves; it is there to compare speed. Build it with
+the `pext` feature and BMI2 switched on for the whole program:
+
+```sh
+RUSTFLAGS="-C target-feature=+bmi2" cargo build --release --features pext
+```
+
+(In Windows PowerShell: `$env:RUSTFLAGS="-C target-feature=+bmi2"` first,
+then the `cargo build` line.) `-C target-cpu=native` instead of
+`-C target-feature=+bmi2` works too, but then the binary only runs on CPUs
+like yours. Without either flag the build stops with an error that says so.
+A PEXT build started on a CPU without BMI2 prints a message and exits. To run
+its tests, set `RUSTDOCFLAGS` to the same value as well, since the code
+examples in the docs are compiled by `rustdoc`, which ignores `RUSTFLAGS`.
+
 ## 2. Running it
 
 ```sh

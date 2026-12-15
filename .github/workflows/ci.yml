@@ -20,6 +20,25 @@ jobs:
       - run: cargo build --all-targets
       - run: cargo test
 
+  # The opt-in PEXT build (roadmap M9.2), so its code can't break unnoticed.
+  # It must be compiled with BMI2 on; GitHub's x86-64 runners have it.
+  pext:
+    name: Build and test (PEXT)
+    runs-on: ubuntu-latest
+    env:
+      RUSTFLAGS: -C target-feature=+bmi2
+      RUSTDOCFLAGS: -C target-feature=+bmi2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: grep -qw bmi2 /proc/cpuinfo || { echo "this runner has no BMI2"; exit 1; }
+      - run: cargo build --all-targets --features pext
+      - run: cargo test --features pext
+      - run: cargo clippy --all-targets --features pext -- -D warnings
+
   clippy:
     name: Clippy
     runs-on: ubuntu-latest

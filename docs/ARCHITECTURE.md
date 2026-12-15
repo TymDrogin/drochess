@@ -207,6 +207,18 @@ There is one function per piece type, all built from attack sets:
   square by square until they hit a piece (D14). They stay as the reference:
   a test checks the lookup against them for every blocker set of every
   square. A queen is a rook and a bishop together.
+
+  An opt-in build feature, `pext` (M9.2), swaps the magic multiply for the
+  BMI2 `pext` instruction, which picks out the blocker bits under the mask and
+  packs them into a number below 2^12 (2^9 for a bishop): an index with no
+  magic numbers and no shared slices. Its table has one entry per blocker set
+  of every square (107,648 entries, about 861 KB, also filled at start-up from
+  ray-walking). Magic stays the default and is what official builds and the
+  Windows `drochess.exe` use, because `pext` needs a CPU with BMI2 and is slow
+  on AMD before Zen 3 (D14). The PEXT build must be compiled with BMI2
+  enabled (it stops with an error otherwise) and refuses to start on a CPU
+  without it; see the user guide's "Building with PEXT". Both lookups are
+  tested against ray-walking for every blocker set.
 - **Pawns** are done for all pawns at once with shifts: one shift for single
   pushes, another for double pushes, two for captures, then masks for the
   last rank (promotions) and for the en passant square.
