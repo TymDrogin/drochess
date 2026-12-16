@@ -6,7 +6,7 @@ edition = "2021"
 
 [features]
 # Slider attacks by the BMI2 `pext` instruction instead of magic bitboards
-# (roadmap M9.2). Off by default; needs RUSTFLAGS="-C target-feature=+bmi2".
+# (roadmap M9.2). Off by default; needs RUSTFLAGS="-C target-feature=+bmi2,+popcnt".
 pext = []
 
 [dependencies]

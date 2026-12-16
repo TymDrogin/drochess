@@ -23,8 +23,9 @@ env:
   CARGO_TERM_COLOR: always
   # Link Microsoft's C runtime into the program itself (as ripgrep's releases
   # do), so it runs on any Windows PC, even one without the Visual C++
-  # Redistributable installed.
-  RUSTFLAGS: -C target-feature=+crt-static
+  # Redistributable installed. `+popcnt` repeats .cargo/config.toml, which
+  # this variable would otherwise replace (D33: needs a CPU from about 2008).
+  RUSTFLAGS: -C target-feature=+crt-static,+popcnt
 
 jobs:
   windows:

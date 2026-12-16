@@ -1,0 +1,10 @@
+# Every x86-64 build may use the POPCNT instruction, which counts the set bits
+# of a bitboard in one step instead of about 15 (decision D33: official builds
+# need a CPU from about 2008 or later). Other architectures, such as ARM Macs,
+# are not affected.
+#
+# A RUSTFLAGS environment variable replaces these flags instead of adding to
+# them, so anything that sets RUSTFLAGS must add `+popcnt` itself (the Windows
+# build workflow, CI's PEXT job and the PEXT build in docs/USER_GUIDE.md).
+[target.'cfg(target_arch = "x86_64")']
+rustflags = ["-C", "target-feature=+popcnt"]

@@ -30,6 +30,6 @@ pub use square::Square;
 ))]
 compile_error!(
     "the `pext` feature needs BMI2 enabled at compile time: build with \
-     RUSTFLAGS=\"-C target-feature=+bmi2\" (or \"-C target-cpu=native\" on a \
+     RUSTFLAGS=\"-C target-feature=+bmi2,+popcnt\" (or \"-C target-cpu=native\" on a \
      CPU that has BMI2), on x86-64. See docs/USER_GUIDE.md, \"Building with PEXT\"."
 );

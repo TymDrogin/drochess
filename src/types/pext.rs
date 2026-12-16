@@ -12,7 +12,7 @@
 //!
 //! Calling `pext` on a CPU without BMI2 would be undefined behaviour, so this
 //! module only exists when the build enables BMI2 for the whole program
-//! (`RUSTFLAGS="-C target-feature=+bmi2"` or `-C target-cpu=native`); with
+//! (`RUSTFLAGS="-C target-feature=+bmi2,+popcnt"` or `-C target-cpu=native`); with
 //! `pext` on and BMI2 off, the build stops with an error. [`check_cpu`] then
 //! refuses to start on a CPU without BMI2, as a friendly message instead of
 //! a crash.

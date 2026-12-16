@@ -15,7 +15,8 @@ inside, see [ARCHITECTURE.md](ARCHITECTURE.md); for the code, the
 
 ### Download for Windows
 
-No Rust needed: GitHub builds a ready-to-run `drochess.exe` for you.
+No Rust needed: GitHub builds a ready-to-run `drochess.exe` for you. It needs
+a 64-bit PC from about 2008 or later (see [CPU requirement](#cpu-requirement)).
 
 - **A release:** open the [Releases](https://github.com/TymDrogin/drochess/releases)
   page and download `drochess.exe` from the release's files (releases after v0.4.0).
@@ -51,6 +52,19 @@ The engine is now at `target/release/drochess` (`drochess.exe` on Windows).
 Always use the `--release` build to play: the debug build is many times
 slower, because it skips optimisation and runs extra self-checks.
 
+### CPU requirement
+
+On x86-64 PCs (Intel and AMD), every build, yours and the downloadable
+`drochess.exe`, needs a CPU with the POPCNT instruction, which counts the
+pieces on a bitboard in one step: Intel from 2008 (Nehalem, the first Core i7)
+and AMD from 2007 (K10, the first Phenom) or later, so nearly any PC still in
+use (decision D33). On an older CPU the program crashes with an "illegal
+instruction" error. The setting is in `.cargo/config.toml`; other
+processors, such as ARM Macs, are not affected.
+
+If you set the `RUSTFLAGS` environment variable yourself, it replaces that
+setting, so add `+popcnt` to it, as in the PEXT command below.
+
 Other useful commands:
 
 | Command | What it does |
@@ -63,19 +77,21 @@ Other useful commands:
 ### Building with PEXT
 
 The standard build looks up bishop, rook and queen moves with "magic
-bitboards", which work on any 64-bit PC. There is an optional build that uses
+bitboards", which work on any PC that runs Drochess. There is an optional build that uses
 the `pext` instruction instead, which CPUs from about 2013 on have (Intel
 Haswell and later, AMD Excavator and later; on AMD before Zen 3 it is slow).
 It plays exactly the same moves; it is there to compare speed. Build it with
 the `pext` feature and BMI2 switched on for the whole program:
 
 ```sh
-RUSTFLAGS="-C target-feature=+bmi2" cargo build --release --features pext
+RUSTFLAGS="-C target-feature=+bmi2,+popcnt" cargo build --release --features pext
 ```
 
-(In Windows PowerShell: `$env:RUSTFLAGS="-C target-feature=+bmi2"` first,
-then the `cargo build` line.) `-C target-cpu=native` instead of
-`-C target-feature=+bmi2` works too, but then the binary only runs on CPUs
+(In Windows PowerShell: `$env:RUSTFLAGS="-C target-feature=+bmi2,+popcnt"`
+first, then the `cargo build` line.) `+popcnt` is there because `RUSTFLAGS`
+replaces the POPCNT setting of `.cargo/config.toml` (every CPU with BMI2 has
+POPCNT). `-C target-cpu=native` instead of
+`-C target-feature=+bmi2,+popcnt` works too, but then the binary only runs on CPUs
 like yours. Without either flag the build stops with an error that says so.
 A PEXT build started on a CPU without BMI2 prints a message and exits. To run
 its tests, set `RUSTDOCFLAGS` to the same value as well, since the code

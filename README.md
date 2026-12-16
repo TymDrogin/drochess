@@ -64,7 +64,9 @@ match tool, and it looks 4 half-moves ahead to pick its move.
 A ready-to-run `drochess.exe` is attached to each release after v0.4.0, and
 every build of `dev` offers one under "Artifacts" on its
 [Build run](https://github.com/TymDrogin/drochess/actions/workflows/build.yml?query=branch%3Adev).
-See the [user guide](docs/USER_GUIDE.md#1-downloading-or-building).
+It needs a PC from about 2008 or later (Intel from 2008, AMD from 2007), and
+so does a build of your own on an Intel or AMD PC; see the
+[user guide](docs/USER_GUIDE.md#cpu-requirement).
 
 ### Prerequisites
 
