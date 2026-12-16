@@ -48,7 +48,7 @@ use crate::eval::{evaluate, Score};
 use crate::movegen::{is_in_check, legal_moves, make_move_if_legal, pseudo_legal_moves};
 use crate::position::Position;
 use crate::types::Move;
-use ordering::{capture_key, order_captures};
+use ordering::order_moves;
 use tt::{score_from_table, score_to_table, Bound, Entry, TranspositionTable};
 
 /// The score of giving checkmate on the move. Being mated `ply` half-moves
@@ -283,15 +283,14 @@ impl<'t> Searcher<'t> {
         }
         let moves = legal_moves(pos);
         let first = previous_best.or_else(|| self.probe(pos.zobrist_key)?.best_move);
-        // Generation indices, in search order: captures by MVV-LVA, then the
-        // rest. The first move goes in front of them.
-        let mut order: Vec<usize> = (0..moves.len()).collect();
-        let keys: Vec<u16> = moves.iter().map(|&m| capture_key(pos, m)).collect();
-        order.sort_by_key(|&i| std::cmp::Reverse(keys[i]));
-        if let Some(i) = moves.iter().position(|&m| Some(m) == first) {
-            let at = order.iter().position(|&o| o == i).expect("i is in order");
-            order[..=at].rotate_right(1);
-        }
+        // The search order, and each move's generation index in `moves`
+        // (the tied best moves are put back in generation order below).
+        let mut ordered = moves.clone();
+        order_moves(pos, &mut ordered, first);
+        let order: Vec<usize> = ordered
+            .iter()
+            .map(|m| moves.iter().position(|g| g == m).expect("same moves"))
+            .collect();
         let mut best_score = -INFINITY;
         // (Generation index, principal variation) of each best move.
         let mut best: Vec<(usize, Vec<Move>)> = Vec::new();
@@ -392,20 +391,14 @@ impl<'t> Searcher<'t> {
         }
         let original_alpha = alpha;
         // Lazy legality check: each move is checked as it is made, so a move after a cutoff
-        // is never checked. The order is that of `legal_moves`, except that the
-        // table's best move comes first. Finding it in this position's own move
-        // list is what makes it safe to play: a move remembered for another
-        // position that shares the key, which can happen though it's very
-        // unlikely, isn't in the list, and is then simply not moved forward.
+        // is never checked. The order is the table's best move, then captures,
+        // then the quiet moves (see `order_moves`). Finding the table's move in
+        // this position's own move list is what makes it safe to play: a move
+        // remembered for another position that shares the key, which can
+        // happen though it's very unlikely, isn't in the list, and is then
+        // simply not moved forward.
         let mut moves = pseudo_legal_moves(pos);
-        let mut first = 0; // Moves before this index are already placed.
-        if let Some(stored_move) = stored.and_then(|entry| entry.best_move) {
-            if let Some(i) = moves.iter().position(|&m| m == stored_move) {
-                moves[..=i].rotate_right(1);
-                first = 1;
-            }
-        }
-        order_captures(pos, &mut moves[first..]);
+        order_moves(pos, &mut moves, stored.and_then(|entry| entry.best_move));
         let mut best = -INFINITY;
         let mut best_move = None;
         for m in moves {
