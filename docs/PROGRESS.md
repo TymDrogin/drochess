@@ -27,7 +27,7 @@ the code looks like. Notes on each row follow the tables.
 | S1.3: depth 6 | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 45 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.6 MB |
 | S1: search, `v0.6.0` | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 44 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.7 MB |
 | S2.1: MVV-LVA | 2026-12-16 | 10.8 M (16,500,601 nodes, depth 6) | not run | not measured | 546 KB (453 KB stripped) | 18.6 MB |
-| S2.2: quiescence search | 2026-12-16 | 11.1 M (73,652,489 nodes, depth 6) | 48 M | pending (match vs S2.1) | 541 KB (449 KB stripped) | 18.6 MB |
+| S2.2: quiescence search | 2026-12-16 | 11.1 M (73,652,489 nodes, depth 6) | 48 M | +217 ± 51 vs S2.1 | 541 KB (449 KB stripped) | 18.6 MB |
 
 ### Code
 
@@ -392,7 +392,9 @@ the code looks like. Notes on each row follow the tables.
   same nodes, and cuts `bench` from 10.89 s (±6.2 %) to 7.09 s (±14.4 %),
   −35 % (10 alternating runs each); it is kept. Perft 6 is
   48.9 M → 47.6 M/s (±9.4 %), within noise: the full generator is
-  unchanged. Strength: the 200-game match against S2.1 is pending. Line
+  unchanged. Strength: +217 ± 51 Elo against S2.1 (`dev` at f143eb2),
+  200 games at 10 s + 0.1 s: 141 wins, 30 losses, 29 draws, no time
+  losses. Line
   counts come from a fresh `tokei` 15.0, which counts differently from the
   earlier rows' version: run on both trees, it counts 5,453 code lines in
   `src/` on `dev` and 5,742 here (+289), so the drop in engine lines is the

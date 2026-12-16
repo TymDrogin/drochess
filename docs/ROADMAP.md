@@ -417,8 +417,8 @@ orders captures so that this stays fast.
    positions and about 1.5 s to 6.6 s (about 0.135 s a position, so depth
    6 stays). The dedicated capture generator made it 35 % faster than
    filtering and is kept. Known limits, for a later item: no check
-   handling, mate or stalemate detection inside quiescence. The match
-   against step 1 is pending (see `docs/PROGRESS.md`).
+   handling, mate or stalemate detection inside quiescence. Against step
+   1: +217 ± 51 Elo over 200 games (see `docs/PROGRESS.md`).
 3. **Release v0.7.0** (Sonnet).
 
 #### Later search milestones
