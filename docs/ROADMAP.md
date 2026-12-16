@@ -279,6 +279,18 @@ Windows release workflow, whose `RUSTFLAGS` would override it), measure it
 with `scripts/measure.py`, and update the user guide's CPU requirement.
 Same search: `bench` still visits 43,653,997 nodes.
 
+### Next: `perft` on the command line
+
+Found on 2026-12-16: `drochess perft 7` on the command line did nothing
+visible. Only `bench` is read from the command line; any other word is
+ignored, and the engine silently waits for UCI commands, which looks as if
+it were still counting.
+
+The task: `drochess perft N` counts like the console's `perft N` and exits,
+as `drochess bench [depth]` does, and an unknown first word prints a short
+usage message and exits with an error instead of waiting. A test for each,
+and the user guide updated.
+
 ### Search milestones (S1, S2, …)
 
 Search milestones are named S1, S2, … (decided 2026-12-15). Their order and
