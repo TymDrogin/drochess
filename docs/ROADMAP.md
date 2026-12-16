@@ -11,7 +11,9 @@ Lichess (M8) is postponed (D3). The work now is
 [M9: Performance](#m9-performance--release-v050) is done (release
 **v0.5.0**), and the [search milestones](#search-milestones-s1-s2-) have
 begun: [S1](#s1-iterative-deepening-and-a-transposition-table--release-v060)
-is done (release **v0.6.0**), and [S2](#s2-quiescence-search-and-mvv-lva--release-v070) is next.
+and [S2](#s2-quiescence-search-and-mvv-lva--release-v070) are done
+(releases **v0.6.0** and **v0.7.0**); [S3](#later-search-milestones)
+(piece-square tables) is next.
 
 ## How we work
 
@@ -420,6 +422,19 @@ orders captures so that this stays fast.
    handling, mate or stalemate detection inside quiescence. Against step
    1: +217 ± 51 Elo over 200 games (see `docs/PROGRESS.md`).
 3. **Release v0.7.0** (Sonnet).
+   **Done 2026-12-16** (see `docs/PROGRESS.md`): quiescence search with
+   MVV-LVA ordering, `Quiescence` option; depth 6 stays; strength against
+   `v0.6.0`: STRENGTH_PLACEHOLDER.
+
+**Released v0.7.0 on 2026-12-16.** S2 is done. Move ordering by MVV-LVA cut
+`bench` from 96 M to 16.5 M positions; quiescence search then brought it
+to 73.7 M (about 0.135 s a position, so depth 6 stays) and scored +217 ± 51
+Elo against S2.1. What S2 taught us: the dedicated captures-only generator
+was 35 % faster than generating every move and filtering; the first
+quiescence attempt, which also searched every reply to a check, exploded
+to 560 M nodes and was dropped; and the first MVV-LVA version used a
+fixed-size buffer that could not hold a long pseudo-legal list, which a
+test now pins. Measurements in `docs/PROGRESS.md`.
 
 #### Later search milestones
 

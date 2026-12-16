@@ -28,6 +28,7 @@ the code looks like. Notes on each row follow the tables.
 | S1: search, `v0.6.0` | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 44 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.7 MB |
 | S2.1: MVV-LVA | 2026-12-16 | 10.8 M (16,500,601 nodes, depth 6) | not run | not measured | 546 KB (453 KB stripped) | 18.6 MB |
 | S2.2: quiescence search | 2026-12-16 | 11.1 M (73,652,489 nodes, depth 6) | 48 M | +217 ± 51 vs S2.1 | 541 KB (449 KB stripped) | 18.6 MB |
+| S2: quiescence search, `v0.7.0` | 2026-12-16 | 11.5 M (73,652,489 nodes, depth 6) | 48 M | STRENGTH_PLACEHOLDER vs `v0.6.0` | 541 KB (449 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -52,6 +53,7 @@ the code looks like. Notes on each row follow the tables.
 | S1: search, `v0.6.0` | 9 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
 | S2.1: MVV-LVA | 0 | 2,991 | 2,719 | 141 | 202 (+8 ignored) | 0 | 15 | 5 | 7 | 6.7 s |
 | S2.2: quiescence search | 0 | 2,872 | 3,137 | 135 | 210 (+9 ignored) | 0 | 15 | 5 | 7 | 8.5 s |
+| S2: quiescence search, `v0.7.0` | 5 | 2,872 | 3,145 | 136 | 211 (+9 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
 
 ### Notes
 
@@ -400,6 +402,24 @@ the code looks like. Notes on each row follow the tables.
   `src/` on `dev` and 5,742 here (+289), so the drop in engine lines is the
   tool's. The two ignored `bench` tests still pinned the counts from before
   S2.1; they are updated.
+
+- **S2: quiescence search, `v0.7.0`:** the milestone as a whole, measured
+  next to `v0.6.0` on the same machine (`measure.py --old v0.6.0 --perft`,
+  averages of 10 runs). `bench` (depth 6) goes from 96,431,076 to
+  73,652,489 positions, but the speed falls from 19.7 M (±2.0 %) to
+  11.5 M (±2.3 %) nodes/s (−41.5 %), so the whole `bench` takes about 6.4 s
+  instead of 4.9 s. It is slower because quiescence search looks at more
+  positions at the end of every line and each one costs more (captures
+  generated and sorted); the nodes per second do not measure strength here.
+  What counts is the match. `perft 6` 46.8 M (±7.7 %) → 48.1 M (±7.3 %),
+  +2.7 %: noise, the full generator is unchanged (the captures-only one is
+  new). Strength against `v0.6.0`: STRENGTH_PLACEHOLDER; the S2.2 match
+  against S2.1 was +217 ± 51 Elo (141 wins, 30 losses, 29 draws). Binary
+  527 → 541 KB, peak memory 18.7 MB unchanged (the table), `unsafe`
+  unchanged at 5. The PR count is the 4 PRs merged since `v0.6.0` plus this
+  release PR. What S2 did, from the rows above: MVV-LVA cut `bench` from
+  96 M to 16.5 M positions with the same moves; quiescence search raised it
+  to 73.7 M; the captures-only generator is 35 % faster than filtering.
 
 ## How each column is measured
 

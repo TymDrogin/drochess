@@ -2,8 +2,9 @@
 //!
 //! Negamax to a fixed depth with alpha-beta pruning: every legal move is
 //! tried (the lazy legality check: legality is checked as each move is made, so a move that a cutoff
-//! skips costs nothing), every reply to it, and so on, the leaves are scored by
-//! [`evaluate`], and branches that can't change the result are skipped.
+//! skips costs nothing), every reply to it, and so on; at the leaves the search
+//! goes on through the captures (quiescence search, below) and then scores the
+//! position with [`evaluate`], and branches that can't change the result are skipped.
 //!
 //! "Negamax" is minimax written once instead of twice. Scores are always
 //! from the side to move's view, so a position that is +300 for the side to

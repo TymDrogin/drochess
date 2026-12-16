@@ -18,12 +18,14 @@ rebuilt after every merge into `dev`.
 
 ## Status
 
-Release `v0.6.0` ("deeper") searches **6 half-moves ahead** instead of 4
-and still answers a move in about 0.1 s. It finds its moves with iterative
-deepening and a transposition table, and beat `v0.5.0` by about **+387 Elo**
-(165 wins, 4 losses, 31 draws in 200 games). It speaks UCI, so it runs in
-any chess GUI (Cute Chess, Arena) or match tool. It needs a CPU from about
-2008 or later (POPCNT).
+Release `v0.7.0` ("sharper") adds **quiescence search**: at the end of a
+line the engine keeps searching captures until the position is quiet, so it
+no longer "wins" a piece that is taken back just beyond its depth. Captures
+are tried most valuable victim first (MVV-LVA), which keeps that search
+small. It still looks 6 half-moves ahead and answers a move in about 0.1 s,
+and beat `v0.6.0` by about **STRENGTH_PLACEHOLDER**. It speaks UCI, so it
+runs in any chess GUI (Cute Chess, Arena) or match tool, and needs a CPU
+from about 2008 or later (POPCNT).
 
 - **Performance** (roadmap M9): magic bitboards for sliding pieces, an
   opt-in PEXT build, and a lazy legality check in the search. What was
@@ -39,18 +41,19 @@ any chess GUI (Cute Chess, Arena) or match tool. It needs a CPU from about
   test positions (about 40 million positions per second in `perft 6`).
   Slider attacks by magic bitboards, or PEXT in an opt-in build.
 - **UCI**: `uci`, `isready`, `ucinewgame`, `position`, `go`, `stop`, `quit`,
-  `setoption` (options `Seed`, `AlphaBeta`, `Hash`, `Clear Hash`, `KeepHash`, `RandomTies`).
+  `setoption` (options `Seed`, `AlphaBeta`, `Hash`, `Clear Hash`, `KeepHash`, `RandomTies`, `Quiescence`).
 - **Search**: alpha-beta to a fixed depth (`go depth N`, 6 by default),
   reached by iterative deepening with an `info` line and planned line per depth,
   material evaluation, checkmate, stalemate, repetition and the 50-move rule,
-  with a 16 MB transposition table (`Hash`), about 19 million positions per
-  second in `bench` (depth 6).
+  with a 16 MB transposition table (`Hash`), captures ordered by MVV-LVA,
+  and quiescence search at the leaves (`Quiescence`), about 11.5
+  million positions per second in `bench` (depth 6).
   See [docs/demos/M6.md](docs/demos/M6.md).
 - **Debug commands**: `d` (show the board), `perft N`, `bench [depth]`,
   `play [white|black]` (a console game). See [docs/demos/M4.md](docs/demos/M4.md)
   and [docs/demos/M5.md](docs/demos/M5.md) for examples.
-- **Not yet**: time management (the clock is ignored), quiescence search,
-  capture ordering, piece-square tables.
+- **Not yet**: time management (the clock is ignored), piece-square tables,
+  killer moves and the history heuristic.
   These are the next work, the
   [search milestones](docs/ROADMAP.md#search-milestones-s1-s2-) in the
   roadmap. Playing on Lichess is postponed.
