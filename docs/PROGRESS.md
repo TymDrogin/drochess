@@ -26,7 +26,7 @@ the code looks like. Notes on each row follow the tables.
 | S1.2: transposition table | 2026-12-16 | 19.0 M (12,461,412 nodes) | 49 M | +33 ± 38 vs `v0.5.0` | 527 KB (437 KB stripped) | 18.6 MB |
 | S1.3: depth 6 | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 45 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.6 MB |
 | S1: search, `v0.6.0` | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 44 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.7 MB |
-| S2.1: MVV-LVA | 2026-12-16 | 8.8 M (16,500,601 nodes, depth 6) | not run | not measured | 537 KB (445 KB stripped) | 18.7 MB |
+| S2.1: MVV-LVA | 2026-12-16 | 10.8 M (16,500,601 nodes, depth 6) | not run | not measured | 546 KB (453 KB stripped) | 18.6 MB |
 
 ### Code
 
@@ -49,7 +49,7 @@ the code looks like. Notes on each row follow the tables.
 | S1.2: transposition table | 1 | 2,991 | 2,645 | 141 | 199 (+8 ignored) | 0 | 15 | 5 | 7 | 7.8 s |
 | S1.3: depth 6 | 1 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.4 s |
 | S1: search, `v0.6.0` | 9 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
-| S2.1: MVV-LVA | 0 | 2,991 | 2,716 | 141 | 201 (+8 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
+| S2.1: MVV-LVA | 0 | 2,991 | 2,719 | 141 | 202 (+8 ignored) | 0 | 15 | 5 | 7 | 6.7 s |
 
 ### Notes
 
@@ -359,10 +359,13 @@ the code looks like. Notes on each row follow the tables.
   the same score and best move in all 49, and depth 6 with the table also
   gives the same in all 49. Next to `dev`: `bench` (depth 6, `Hash` 16)
   96,431,076 → 16,500,601 nodes (−83 %) and, in single runs, about 5.0 s →
-  1.8 s; with `Hash 0`, 434,468,735 → 26,349,738 nodes and 15.5 s → 2.3 s.
-  Nodes per second (averages of 10 runs) fall, 19.7 M ±7.3 % → 8.8 M ±6.2 %,
-  because each node now also looks up the pieces of its captures, but there
-  are far fewer nodes, so the time is what counts. No match: the same
+  1.6 s; with `Hash 0`, 434,468,735 → 26,349,738 nodes and 15.5 s → 2.0 s.
+  Nodes per second (averages of 10 runs) fall, 20.9 M ±1.9 % → 10.8 M
+  ±3.7 %, because the captures' pieces are now looked up, but there are far
+  fewer nodes, so the time is what counts. Only the captures are looked up
+  and sorted (a first version keyed every move and was slower, 8.8 M, and
+  could not hold a pseudo-legal list of more than 218 moves; a test pins
+  that). No match: the same
   moves are played (all 49 positions agreed even with the table), so the
   Elo is 0 by construction. Perft is not run, as
   move generation is unchanged. Pinned node counts in the tests changed
