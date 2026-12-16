@@ -39,6 +39,7 @@ match tool, and it looks 4 half-moves ahead to pick its move.
 - **UCI**: `uci`, `isready`, `ucinewgame`, `position`, `go`, `stop`, `quit`,
   `setoption` (options `Seed` and `AlphaBeta`).
 - **Search**: alpha-beta to a fixed depth (`go depth N`, 4 by default),
+  reached by iterative deepening with an `info` line and planned line per depth,
   material evaluation, checkmate, stalemate, repetition and the 50-move rule,
   about 23 million positions per second in `bench`.
   See [docs/demos/M6.md](docs/demos/M6.md).

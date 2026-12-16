@@ -20,6 +20,13 @@
 //! score at the root is exactly what plain negamax finds, with far fewer
 //! nodes. Turning the `AlphaBeta` option off never cuts off: plain negamax.
 //!
+//! Iterative deepening: [`search`] searches depth 1, then 2, and so on up
+//! to the depth asked for, and each round tries the previous round's best
+//! move first at the root, where alpha-beta gains most from a good first
+//! move. The answer is the last round's, exactly what one search straight
+//! to that depth finds; each round also gives a principal variation (the
+//! line both sides are expected to play) for UCI's `info` lines.
+//!
 //! Draws (D20): a position that repeats one earlier in the game or in the
 //! search line, or that reaches the 50-move rule, scores 0. Counting the
 //! first repeat as a draw, as Stockfish does inside its search, is enough:

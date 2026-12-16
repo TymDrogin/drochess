@@ -125,8 +125,11 @@ A quick look:
 ```text
 position startpos moves e2e4
 go
-info depth 4 score cp -100 nodes 54731 time 3 nps 13870012 pv d7d5
-bestmove d7d5
+info depth 1 score cp 0 nodes 20 time 0 nps 5095541 pv a7a6
+info depth 2 score cp 0 nodes 599 time 0 nps 13245179 pv b7b6 a2a3
+info depth 3 score cp 0 nodes 2693 time 0 nps 19792156 pv a7a6 a2a3 a6a5
+info depth 4 score cp -100 nodes 57424 time 1 nps 30533084 pv g7g5 d2d3 g5g4 d1g4
+bestmove g7g5
 ```
 
 To play a game against it in the terminal, type `play` (see
@@ -167,20 +170,22 @@ These are the standard commands a GUI sends. Drochess supports:
 | `stop` | Accepted; does nothing yet, since a search is short and can't be interrupted |
 | `quit` | Exits |
 
-Before `bestmove`, Drochess prints one `info` line:
+It searches 1 half-move deep, then 2, and so on up to `N` (iterative
+deepening), and prints one `info` line after each depth, then `bestmove`:
 
 ```text
-info depth 4 score cp -100 nodes 54731 time 3 nps 13870012 pv d7d5
+info depth 3 score cp 0 nodes 2693 time 0 nps 19792156 pv a7a6 a2a3 a6a5
+info depth 4 score cp -100 nodes 57424 time 1 nps 30533084 pv g7g5 d2d3 g5g4 d1g4
 ```
 
 | Field | Meaning |
 |---|---|
 | `depth` | Half-moves searched |
 | `score cp` | Evaluation in centipawns (100 = one pawn) for the side to move; `score mate N` means mate in N moves (negative: being mated) |
-| `nodes` | Positions visited |
-| `time` | Milliseconds taken |
+| `nodes` | Positions visited since `go`, all depths so far together |
+| `time` | Milliseconds since `go` |
 | `nps` | Nodes per second |
-| `pv` | The move it chose |
+| `pv` | The line it expects both sides to play, starting with its move; in the last line, the move it plays |
 
 Problems are reported as `info string …` lines, such as
 `info string Illegal move: e2e5` or `info string No such option: Hash`. An
@@ -247,9 +252,9 @@ depth given, and prints:
 
 ```text
 ===========================
-Total time (ms) : 409
-Nodes searched  : 3388479
-Nodes/second    : 8282275
+Total time (ms) : 1455
+Nodes searched  : 42621456
+Nodes/second    : 29276674
 ```
 
 The node count is the same on every computer, so it shows whether a change

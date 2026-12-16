@@ -55,11 +55,14 @@ stdin ──► uci::run           reads one line at a time
           Command::Go        search(position, history, depth 4, config, rng)
             │
             ▼
-          search             legal_moves → make_move → … → evaluate
-            │
+          search             depth 1, then 2, 3 and 4 (iterative deepening):
+            │                legal_moves → make_move → … → evaluate
             ▼
-stdout ◄── "info depth 4 score cp -100 nodes 54731 time 3 nps 13870012 pv d7d5"
-           "bestmove d7d5"
+stdout ◄── "info depth 1 score cp 0 nodes 20 time 0 nps 5095541 pv a7a6"
+           "info depth 2 score cp 0 nodes 599 time 0 nps 13245179 pv b7b6 a2a3"
+           "info depth 3 score cp 0 nodes 2693 time 0 nps 19792156 pv a7a6 a2a3 a6a5"
+           "info depth 4 score cp -100 nodes 57424 time 1 nps 30533084 pv g7g5 d2d3 g5g4 d1g4"
+           "bestmove g7g5"
 ```
 
 Parsing is a pure function, separate from executing, so tests can check both
@@ -302,6 +305,40 @@ root (us to move)            score = best of −(child scores)
   and the moves after a cutoff are never checked. The nodes visited and their
   order are the same as before. The root, perft and UCI move parsing still
   use the full `legal_moves` list.
+- **Iterative deepening.** `search` doesn't go straight to depth 4. It
+  searches 1 half-move deep, then 2, then 3, then 4, each round from
+  scratch, and the answer is the last round's. This sounds wasteful, but
+  each extra half-move multiplies the work many times over, so all the
+  shallower rounds together cost little next to the last one. On the bench
+  positions, depths 1 to 4 together visit 3.7 million positions, against
+  43.7 million for depth 5 alone: about 9 % extra (engines with more
+  pruning often quote 15–20 %). What they
+  buy is a good guess of the best move. Alpha-beta skips the most when the
+  best move is searched first, because that move sets the bar the other
+  moves must beat, and the sooner the bar is high, the sooner they are cut
+  off. So each round searches the previous round's best move first (the
+  rest follow in generation order). In this first step the ordering is used
+  only at the root, and the gain about pays for the extra rounds: `bench`
+  visits slightly fewer positions than before (42,621,456 instead of
+  43,653,997). The bigger reasons come later. A transposition table can
+  remember each round's best move in every position, not only at the root,
+  so the next round searches all of them first; and with a clock, the
+  engine can stop whenever its time runs out and play the last finished
+  round's move, since it has an answer ready after every depth.
+- **Same moves as before.** The order the root tries its moves in can't
+  change the result: every move is searched with the window "one below the
+  best so far" (see *Equal moves*), so each move that ties the best gets its
+  exact score, and the tied moves are listed in move-generation order before
+  the random pick. The score and the move played (with the same `Seed`) are
+  therefore exactly those of a single search to the same depth, which a test
+  checks.
+- **The principal variation.** After each round, `go` prints an `info` line
+  with the depth, the score, the positions visited and the time so far, and
+  the *principal variation* (`pv`): the line the engine expects both sides
+  to play. It is collected during the search in a "triangular" table: each
+  level of the tree keeps its best line so far, and when a move becomes the
+  best at some level, its line is that move followed by the best line found
+  one level below. The last `info` line starts with the move played.
 - **Mate.** A side with no legal moves is checkmated (score
   `−(32000 − distance)`, so a faster mate scores higher) or stalemated (0).
 - **Draws (D20).** A position that repeats an earlier one, in the game
@@ -312,11 +349,13 @@ root (us to move)            score = best of −(child scores)
 ### What it doesn't do yet
 
 The search stops at a fixed depth and scores the leaf as it stands, even in
-the middle of an exchange. In the example in section 1, after `e2e4` it plays
-`d7d5` and reports −100: at depth 4 it may see a pawn lost without seeing it
-won back one move later. This is the *horizon effect*. Quiescence search (keep
+the middle of an exchange. In the example in section 1, after `e2e4` it reports −100 at
+depth 4: White moves last in a 4-half-move line, so every Black move seems
+to lose something to a capture on the fourth half-move whose answer lies
+beyond the horizon (its planned line `g7g5 d2d3 g5g4 d1g4` ends with the
+queen taking a pawn). This is the *horizon effect*. Quiescence search (keep
 searching captures at the leaves), move ordering (MVV-LVA), piece-square
-tables, iterative deepening and time management are planned next (see the
+tables, a transposition table and time management are planned next (see the
 roadmap).
 
 ### Measuring
