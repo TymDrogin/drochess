@@ -255,6 +255,30 @@ double legality check were the costs worth removing; memory allocation was
 not (1.6% of the work), and `Position` must stay within 128 bytes while it
 is copied for every move (D32).
 
+### Next: switch on POPCNT (D33)
+
+Found on 2026-12-16 with a flamegraph of v0.5.0 (`perf` and `inferno`, run
+in the cloud). Where the time goes:
+
+| | `bench` (search) | `perft 6` |
+|---|---|---|
+| Making a move and checking it's legal (`make_move_if_legal`) | 49% | 84% |
+| …of which "is this square attacked?" | 11% | 20% |
+| Generating move lists | 14% | 11% |
+| Evaluation | 14% | – |
+
+Of the 14% in evaluation, 10% is counting bits (`Bitboard::count`), done in
+about 15 steps because the build targets the oldest x86-64 CPUs and has no
+POPCNT instruction. With `-C target-feature=+popcnt`, `bench 4` runs 14%
+fewer instructions (2,098 M → 1,814 M, measured with cachegrind); `perft` is
+unaffected, since it counts no bits. A smaller find: each magic-table
+lookup first checks that the table is filled (`LazyLock`), about 1–2%.
+
+The task: switch POPCNT on for every build (`.cargo/config.toml`, and the
+Windows release workflow, whose `RUSTFLAGS` would override it), measure it
+with `scripts/measure.py`, and update the user guide's CPU requirement.
+Same search: `bench` still visits 43,653,997 nodes.
+
 ### Search milestones (S1, S2, …)
 
 Search milestones are named S1, S2, … (decided 2026-12-15). Their order and
@@ -290,7 +314,8 @@ order D18 sets:
   form that keeps `Position` within 128 bytes, D32, such as 4 bits per
   square with Stockfish's six piece-type and two colour bitboards).
 - A second, faster official build for newer CPUs (x86-64-v3: AVX2 and BMI2,
-  Intel from 2013 and AMD from 2015), next to the one that runs everywhere.
+  Intel from 2013 and AMD from 2015), next to the one that runs on any CPU
+  from about 2008 (D33).
   It would raise the inline-copy limit and allow PEXT in every such build.
 - Tapered (PeSTO-style) evaluation as an `EvalKind` option.
 - Move to Rust edition 2024 (D25).
