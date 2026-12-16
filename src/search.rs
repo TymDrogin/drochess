@@ -35,6 +35,11 @@
 //! often return the remembered score instead of searching; otherwise it
 //! searches the remembered move first.
 //!
+//! Quiescence search (D35): at the end of each line, instead of scoring the
+//! position at once, the search goes on through the captures until the
+//! position is quiet, so it doesn't "win" material that would be taken back
+//! just beyond its depth. The `Quiescence` option turns it off.
+//!
 //! Draws (D20): a position that repeats one earlier in the game or in the
 //! search line, or that reaches the 50-move rule, scores 0. Counting the
 //! first repeat as a draw, as Stockfish does inside its search, is enough:
@@ -177,6 +182,7 @@ struct RootSearchResult {
 /// as the search goes down and up.
 struct Searcher<'t> {
     alpha_beta: bool,
+    quiescence: bool,
     /// The transposition table, borrowed from its owner (the UCI engine, or
     /// `bench`) for this one search; `None` searches without one.
     table: Option<&'t mut TranspositionTable>,
@@ -193,6 +199,7 @@ impl<'t> Searcher<'t> {
     fn new(config: &EngineConfig, history: &[u64]) -> Self {
         Self {
             alpha_beta: config.alpha_beta,
+            quiescence: config.quiescence,
             table: None,
             nodes: 0,
             history: history.to_vec(),
@@ -379,7 +386,12 @@ impl<'t> Searcher<'t> {
             };
         }
         if depth == 0 {
-            return evaluate(pos); // Leaves are not stored: evaluating is cheap.
+            // Leaves are not stored in the table (see `quiescence`).
+            return if self.quiescence {
+                self.quiescence(pos, alpha, beta)
+            } else {
+                evaluate(pos)
+            };
         }
         let stored = self.probe(pos.zobrist_key);
         if let Some(score) =
@@ -436,6 +448,52 @@ impl<'t> Searcher<'t> {
             bound,
         });
         best
+    }
+
+    /// Quiescence search (D35): the score of `pos`, a position at the end of
+    /// a line, once the captures are played out. The window is as in
+    /// [`Searcher::negamax`], and so is the meaning of the result. The
+    /// caller has counted `pos` as a node; each position reached here by a
+    /// move is counted too.
+    ///
+    /// The side to move may "stand pat": decline every capture and keep the
+    /// evaluation, so the evaluation is its floor. If that already reaches
+    /// `beta`, the opponent won't allow this position: a cutoff. Otherwise
+    /// every capture and queen promotion is tried, in MVV-LVA order, each
+    /// answered the same way, with no depth limit: every capture removes a
+    /// piece, so the lines end. Checking moves are not searched.
+    ///
+    /// Known limits, for a later item: being in check is not treated
+    /// specially (the side in check may still stand pat), and mate and
+    /// stalemate are not recognised here, since that would mean generating
+    /// every legal move at every quiescence node.
+    ///
+    /// It always prunes, even with `AlphaBeta` off: without cutoffs the
+    /// capture sequences explode, and that option only exists to check plain
+    /// negamax against perft. Nothing here reads or writes the transposition
+    /// table, and repetitions are not checked (every move here is a capture
+    /// or a promotion, which can't repeat a position).
+    fn quiescence(&mut self, pos: &Position, mut alpha: Score, beta: Score) -> Score {
+        let stand_pat = evaluate(pos);
+        if stand_pat >= beta {
+            return stand_pat;
+        }
+        alpha = alpha.max(stand_pat);
+        let mut moves = pseudo_legal_moves(pos);
+        moves.retain(|m| m.is_capture_or_queen_promotion());
+        order_moves(pos, &mut moves, None);
+        for m in moves {
+            let Some(child) = make_move_if_legal(pos, m) else {
+                continue;
+            };
+            self.nodes += 1;
+            let score = -self.quiescence(&child, -beta, -alpha);
+            if score >= beta {
+                return score;
+            }
+            alpha = alpha.max(score);
+        }
+        alpha
     }
 
     /// The score to return at once for a position the table already knows,
@@ -561,6 +619,36 @@ mod tests {
         }
     }
 
+    fn without_quiescence() -> EngineConfig {
+        EngineConfig {
+            quiescence: false,
+            ..EngineConfig::default()
+        }
+    }
+
+    /// Pinned cases: position, depth, equally best moves, score, nodes.
+    type Pins<'a> = [(&'a str, u8, &'a [&'a str], Score, u64)];
+
+    /// Checks each pinned case with `config`, with a fresh 1 MB table or
+    /// none.
+    fn check_pins(config: &EngineConfig, with_table: bool, cases: &Pins) {
+        for &(fen, depth, moves, score, nodes) in cases {
+            let pos = Position::from_fen(fen).unwrap();
+            let mut table = small_table();
+            let mut searcher = Searcher::new(config, &[]);
+            if with_table {
+                searcher.table = Some(&mut table);
+            }
+            let root = searcher.iterative_deepening(&pos, depth, &mut |_| {});
+            let found: Vec<String> = root.lines.iter().map(|l| l[0].to_uci()).collect();
+            assert_eq!(
+                (found, root.score, searcher.nodes),
+                (moves.iter().map(|m| m.to_string()).collect(), score, nodes),
+                "{fen} at depth {depth}"
+            );
+        }
+    }
+
     fn best_uci(fen: &str, depth: u8) -> String {
         search_fen(fen, depth).best_move.unwrap().to_uci()
     }
@@ -608,7 +696,11 @@ mod tests {
         // With no pruning, the search visits every position up to its
         // depth: the perft counts at depths 1, 2 and 3 added together.
         let pos = Position::from_fen(crate::position::DEFAULT_FEN).unwrap();
-        let mut searcher = Searcher::new(&without_alpha_beta(), &[]);
+        let config = EngineConfig {
+            quiescence: false,
+            ..without_alpha_beta()
+        };
+        let mut searcher = Searcher::new(&config, &[]);
         searcher.best_moves(&pos, 3);
         assert_eq!(searcher.nodes, 20 + 400 + 8_902);
     }
@@ -645,7 +737,8 @@ mod tests {
         // Scores, equally best moves and node counts of the whole search,
         // iterative deepening included. The moves and scores were taken
         // before iterative deepening (S1.1) and must never change with it;
-        // the node counts now include the shallower rounds.
+        // the node counts now include the shallower rounds. Without
+        // quiescence (S2.2), as before it.
         let cases: [(&str, u8, &[&str], Score, u64); 8] = [
             (
                 crate::position::DEFAULT_FEN,
@@ -694,24 +787,14 @@ mod tests {
                 2_442,
             ),
         ];
-        for (fen, depth, moves, score, nodes) in cases {
-            let pos = Position::from_fen(fen).unwrap();
-            let mut searcher = Searcher::new(&EngineConfig::default(), &[]);
-            let root = searcher.iterative_deepening(&pos, depth, &mut |_| {});
-            let found_score = root.score;
-            let found: Vec<String> = root.lines.iter().map(|l| l[0].to_uci()).collect();
-            assert_eq!(
-                (found, found_score, searcher.nodes),
-                (moves.iter().map(|m| m.to_string()).collect(), score, nodes),
-                "{fen} at depth {depth}"
-            );
-        }
+        check_pins(&without_quiescence(), false, &cases);
     }
 
     #[test]
     fn node_counts_and_results_with_a_table_are_pinned() {
         // The same positions as above, searched with a transposition table:
-        // the moves and scores are the same here, with fewer nodes.
+        // the moves and scores are the same here, with fewer nodes. Without
+        // quiescence (S2.2), as before it.
         let cases: [(&str, u8, &[&str], Score, u64); 8] = [
             (
                 crate::position::DEFAULT_FEN,
@@ -760,19 +843,149 @@ mod tests {
                 2_442,
             ),
         ];
-        for (fen, depth, moves, score, nodes) in cases {
-            let pos = Position::from_fen(fen).unwrap();
-            let mut table = small_table();
-            let mut searcher = Searcher::new(&EngineConfig::default(), &[]);
-            searcher.table = Some(&mut table);
-            let root = searcher.iterative_deepening(&pos, depth, &mut |_| {});
-            let found: Vec<String> = root.lines.iter().map(|l| l[0].to_uci()).collect();
-            assert_eq!(
-                (found, root.score, searcher.nodes),
-                (moves.iter().map(|m| m.to_string()).collect(), score, nodes),
-                "{fen} at depth {depth}"
-            );
-        }
+        check_pins(&without_quiescence(), true, &cases);
+    }
+
+    #[test]
+    fn node_counts_and_results_with_quiescence_are_pinned() {
+        // The same positions with quiescence search (the default since
+        // S2.2), without a table.
+        let cases: [(&str, u8, &[&str], Score, u64); 8] = [
+            (
+                crate::position::DEFAULT_FEN,
+                4,
+                &[
+                    "a2a3", "b2b3", "c2c3", "d2d3", "e2e3", "f2f3", "g2g3", "h2h3", "a2a4", "b2b4",
+                    "c2c4", "d2d4", "e2e4", "f2f4", "g2g4", "h2h4", "b1a3", "b1c3", "g1f3", "g1h3",
+                ],
+                0,
+                12_682,
+            ),
+            ("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", 3, &[], -MATE, 0),
+            ("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", 3, &[], 0, 0),
+            (
+                "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1",
+                4,
+                &["a1a8"],
+                MATE - 1,
+                1_138,
+            ),
+            ("7k/8/6K1/8/8/8/8/5Q2 w - - 0 1", 2, &["f1f8"], MATE - 1, 78),
+            // Kd1 and Kf1 now score as well as Kf2: at the end of the line
+            // the exchanges on the e-file are played out.
+            (
+                "4r1k1/8/8/8/8/8/3P4/R3K3 w Q - 0 1",
+                4,
+                &["e1d1", "e1f1", "e1f2"],
+                100,
+                1_542,
+            ),
+            (
+                "4r1k1/8/8/8/8/8/4N3/4K3 w - - 0 1",
+                4,
+                &["e1d1", "e1f1", "e1d2", "e1f2"],
+                -180,
+                1_723,
+            ),
+            // Bxa6 still, but no longer worth +330: the recapture is seen.
+            (
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+                3,
+                &["e2a6"],
+                10,
+                8_002,
+            ),
+        ];
+        check_pins(&EngineConfig::default(), false, &cases);
+    }
+
+    #[test]
+    fn node_counts_and_results_with_quiescence_and_a_table_are_pinned() {
+        let cases: [(&str, u8, &[&str], Score, u64); 8] = [
+            (
+                crate::position::DEFAULT_FEN,
+                4,
+                &[
+                    "a2a3", "b2b3", "c2c3", "d2d3", "e2e3", "f2f3", "g2g3", "h2h3", "a2a4", "b2b4",
+                    "c2c4", "d2d4", "e2e4", "f2f4", "g2g4", "h2h4", "b1a3", "b1c3", "g1f3", "g1h3",
+                ],
+                0,
+                11_943,
+            ),
+            ("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", 3, &[], -MATE, 0),
+            ("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", 3, &[], 0, 0),
+            (
+                "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1",
+                4,
+                &["a1a8"],
+                MATE - 1,
+                948,
+            ),
+            ("7k/8/6K1/8/8/8/8/5Q2 w - - 0 1", 2, &["f1f8"], MATE - 1, 78),
+            // Kd1 and Kf1 now score as well as Kf2: at the end of the line
+            // the exchanges on the e-file are played out.
+            (
+                "4r1k1/8/8/8/8/8/3P4/R3K3 w Q - 0 1",
+                4,
+                &["e1d1", "e1f1", "e1f2"],
+                100,
+                1_421,
+            ),
+            (
+                "4r1k1/8/8/8/8/8/4N3/4K3 w - - 0 1",
+                4,
+                &["e1d1", "e1f1", "e1d2", "e1f2"],
+                -180,
+                1_607,
+            ),
+            // Bxa6 still, but no longer worth +330: the recapture is seen.
+            (
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+                3,
+                &["e2a6"],
+                10,
+                8_002,
+            ),
+        ];
+        check_pins(&EngineConfig::default(), true, &cases);
+    }
+
+    #[test]
+    fn does_not_win_a_defended_pawn_on_the_last_ply() {
+        // Qxd5 is the last move of a depth-1 search. Without quiescence the
+        // pawn looks won (the recapture exd5 lies beyond the horizon); with
+        // it, the queen is seen to be lost, and the queen stays out.
+        let fen = "4k3/8/4p3/3p4/8/8/8/3QK3 w - - 0 1";
+        let pos = Position::from_fen(fen).unwrap();
+        let mut rng = fastrand::Rng::with_seed(1);
+        let blind = search(&pos, &[], 1, &without_quiescence(), None, &mut rng);
+        assert_eq!(blind.best_move.unwrap().to_uci(), "d1d5");
+        let seeing = search(&pos, &[], 1, &EngineConfig::default(), None, &mut rng);
+        assert_ne!(seeing.best_move.unwrap().to_uci(), "d1d5");
+        assert!(seeing.score < blind.score);
+        // The same for a defended knight: Rxe5 drops the rook to dxe5.
+        let fen = "4k3/8/3p4/4n3/8/8/8/4RK2 w - - 0 1";
+        let pos = Position::from_fen(fen).unwrap();
+        let blind = search(&pos, &[], 1, &without_quiescence(), None, &mut rng);
+        assert_eq!(blind.best_move.unwrap().to_uci(), "e1e5");
+        let seeing = search(&pos, &[], 1, &EngineConfig::default(), None, &mut rng);
+        assert_ne!(seeing.best_move.unwrap().to_uci(), "e1e5");
+    }
+
+    #[test]
+    fn quiescence_off_searches_no_further_than_the_depth() {
+        // Depth 1 without quiescence visits exactly the legal moves.
+        let pos = Position::from_fen(crate::position::DEFAULT_FEN).unwrap();
+        let mut searcher = Searcher::new(&without_quiescence(), &[]);
+        searcher.best_moves(&pos, 1);
+        assert_eq!(searcher.nodes, 20);
+        // With it, the captures after the moves are visited too.
+        let pos = Position::from_fen("4k3/8/4p3/3p4/8/8/8/3QK3 w - - 0 1").unwrap();
+        let mut off = Searcher::new(&without_quiescence(), &[]);
+        let mut on = Searcher::new(&EngineConfig::default(), &[]);
+        off.best_moves(&pos, 1);
+        on.best_moves(&pos, 1);
+        assert!(on.nodes > off.nodes);
     }
 
     /// Positions of every kind for comparing two searches: openings,

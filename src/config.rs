@@ -23,6 +23,11 @@ pub struct EngineConfig {
     /// gives plain negamax: the same moves and scores, many more nodes.
     /// It exists to measure what pruning is worth.
     pub alpha_beta: bool,
+    /// Quiescence search (`Quiescence`, D35; on by default): at the end of
+    /// each line the search goes on through the captures until the position
+    /// is quiet, instead of scoring it in the middle of an exchange. Off
+    /// scores the position as soon as the depth is reached.
+    pub quiescence: bool,
     /// The transposition table's size in megabytes (`Hash`, D31): 16 by
     /// default, up to [`MAX_HASH_MEGABYTES`]. 0 means no table at all.
     pub hash_megabytes: usize,
@@ -42,6 +47,7 @@ impl Default for EngineConfig {
         Self {
             seed: 0,
             alpha_beta: true,
+            quiescence: true,
             hash_megabytes: DEFAULT_HASH_MEGABYTES,
             keep_hash: true,
             random_ties: true,
@@ -69,6 +75,7 @@ impl EngineConfig {
         vec![
             format!("option name Seed type spin default 0 min 0 max {MAX_SEED}"),
             "option name AlphaBeta type check default true".to_string(),
+            "option name Quiescence type check default true".to_string(),
             format!(
                 "option name Hash type spin default {DEFAULT_HASH_MEGABYTES} min 0 max {MAX_HASH_MEGABYTES}"
             ),
@@ -101,6 +108,10 @@ impl EngineConfig {
             }
             "alphabeta" => {
                 self.alpha_beta = parse_check(value).ok_or_else(invalid)?;
+                Ok(())
+            }
+            "quiescence" => {
+                self.quiescence = parse_check(value).ok_or_else(invalid)?;
                 Ok(())
             }
             "hash" => {
@@ -177,6 +188,20 @@ mod tests {
             Err(OptionError::InvalidValue { .. })
         ));
         assert!(!config.alpha_beta);
+    }
+
+    #[test]
+    fn quiescence_is_on_by_default_and_can_be_switched_off() {
+        let mut config = EngineConfig::default();
+        assert!(config.quiescence);
+        assert_eq!(config.set_option("quiescence", Some("false")), Ok(()));
+        assert!(!config.quiescence);
+        assert!(matches!(
+            config.set_option("Quiescence", Some("0")),
+            Err(OptionError::InvalidValue { .. })
+        ));
+        assert_eq!(config.set_option("Quiescence", Some("true")), Ok(()));
+        assert!(config.quiescence);
     }
 
     #[test]
