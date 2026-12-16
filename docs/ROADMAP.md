@@ -424,7 +424,7 @@ orders captures so that this stays fast.
 3. **Release v0.7.0** (Sonnet).
    **Done 2026-12-16** (see `docs/PROGRESS.md`): quiescence search with
    MVV-LVA ordering, `Quiescence` option; depth 6 stays; strength against
-   `v0.6.0`: STRENGTH_PLACEHOLDER.
+   `v0.6.0`: +241 ± 49 Elo (142 wins, 22 losses, 36 draws).
 
 **Released v0.7.0 on 2026-12-16.** S2 is done. Move ordering by MVV-LVA cut
 `bench` from 96 M to 16.5 M positions; quiescence search then brought it

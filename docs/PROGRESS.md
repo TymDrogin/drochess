@@ -28,7 +28,7 @@ the code looks like. Notes on each row follow the tables.
 | S1: search, `v0.6.0` | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 44 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.7 MB |
 | S2.1: MVV-LVA | 2026-12-16 | 10.8 M (16,500,601 nodes, depth 6) | not run | not measured | 546 KB (453 KB stripped) | 18.6 MB |
 | S2.2: quiescence search | 2026-12-16 | 11.1 M (73,652,489 nodes, depth 6) | 48 M | +217 ± 51 vs S2.1 | 541 KB (449 KB stripped) | 18.6 MB |
-| S2: quiescence search, `v0.7.0` | 2026-12-16 | 11.5 M (73,652,489 nodes, depth 6) | 48 M | STRENGTH_PLACEHOLDER vs `v0.6.0` | 541 KB (449 KB stripped) | 18.7 MB |
+| S2: quiescence search, `v0.7.0` | 2026-12-16 | 11.5 M (73,652,489 nodes, depth 6) | 48 M | +241 ± 49 vs `v0.6.0` | 541 KB (449 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -413,7 +413,7 @@ the code looks like. Notes on each row follow the tables.
   generated and sorted); the nodes per second do not measure strength here.
   What counts is the match. `perft 6` 46.8 M (±7.7 %) → 48.1 M (±7.3 %),
   +2.7 %: noise, the full generator is unchanged (the captures-only one is
-  new). Strength against `v0.6.0`: STRENGTH_PLACEHOLDER; the S2.2 match
+  new). Strength against `v0.6.0`: **+241 ± 49 Elo** (200 games at 10 s + 0.1 s, `noob_3moves_500.epd`, played by the coordinator on `dev` at 14211fe: 142 wins, 22 losses, 36 draws, no time losses); the S2.2 match
   against S2.1 was +217 ± 51 Elo (141 wins, 30 losses, 29 draws). Binary
   527 → 541 KB, peak memory 18.7 MB unchanged (the table), `unsafe`
   unchanged at 5. The PR count is the 4 PRs merged since `v0.6.0` plus this
