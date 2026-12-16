@@ -40,6 +40,7 @@
 //! first repeat as a draw, as Stockfish does inside its search, is enough:
 //! if repeating is good for one side once, it will be again.
 
+mod ordering;
 pub mod tt;
 
 use crate::config::EngineConfig;
@@ -47,6 +48,7 @@ use crate::eval::{evaluate, Score};
 use crate::movegen::{is_in_check, legal_moves, make_move_if_legal, pseudo_legal_moves};
 use crate::position::Position;
 use crate::types::Move;
+use ordering::{capture_key, order_captures};
 use tt::{score_from_table, score_to_table, Bound, Entry, TranspositionTable};
 
 /// The score of giving checkmate on the move. Being mated `ply` half-moves
@@ -281,9 +283,14 @@ impl<'t> Searcher<'t> {
         }
         let moves = legal_moves(pos);
         let first = previous_best.or_else(|| self.probe(pos.zobrist_key)?.best_move);
+        // Generation indices, in search order: captures by MVV-LVA, then the
+        // rest. The first move goes in front of them.
         let mut order: Vec<usize> = (0..moves.len()).collect();
+        let keys: Vec<u16> = moves.iter().map(|&m| capture_key(pos, m)).collect();
+        order.sort_by_key(|&i| std::cmp::Reverse(keys[i]));
         if let Some(i) = moves.iter().position(|&m| Some(m) == first) {
-            order[..=i].rotate_right(1);
+            let at = order.iter().position(|&o| o == i).expect("i is in order");
+            order[..=at].rotate_right(1);
         }
         let mut best_score = -INFINITY;
         // (Generation index, principal variation) of each best move.
@@ -391,11 +398,14 @@ impl<'t> Searcher<'t> {
         // position that shares the key, which can happen though it's very
         // unlikely, isn't in the list, and is then simply not moved forward.
         let mut moves = pseudo_legal_moves(pos);
+        let mut first = 0; // Moves before this index are already placed.
         if let Some(stored_move) = stored.and_then(|entry| entry.best_move) {
             if let Some(i) = moves.iter().position(|&m| m == stored_move) {
                 moves[..=i].rotate_right(1);
+                first = 1;
             }
         }
+        order_captures(pos, &mut moves[first..]);
         let mut best = -INFINITY;
         let mut best_move = None;
         for m in moves {
@@ -654,7 +664,7 @@ mod tests {
                     "c2c4", "d2d4", "e2e4", "f2f4", "g2g4", "h2h4", "b1a3", "b1c3", "g1f3", "g1h3",
                 ],
                 0,
-                18_278,
+                12_752,
             ),
             // Checkmate and stalemate at the root.
             ("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", 3, &[], -MATE, 0),
@@ -675,7 +685,7 @@ mod tests {
                 4,
                 &["e1f2"],
                 100,
-                1_629,
+                1_303,
             ),
             // The knight on e2 is pinned to its king.
             (
@@ -683,14 +693,14 @@ mod tests {
                 4,
                 &["e1d1", "e1f1", "e1d2", "e1f2"],
                 -180,
-                1_725,
+                1_611,
             ),
             (
                 "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
                 3,
                 &["e2a6"],
                 330,
-                11_752,
+                2_442,
             ),
         ];
         for (fen, depth, moves, score, nodes) in cases {
@@ -720,7 +730,7 @@ mod tests {
                     "c2c4", "d2d4", "e2e4", "f2f4", "g2g4", "h2h4", "b1a3", "b1c3", "g1f3", "g1h3",
                 ],
                 0,
-                17_419,
+                12_133,
             ),
             // Checkmate and stalemate at the root.
             ("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", 3, &[], -MATE, 0),
@@ -741,7 +751,7 @@ mod tests {
                 4,
                 &["e1f2"],
                 100,
-                1_338,
+                1_233,
             ),
             // The knight on e2 is pinned to its king.
             (
@@ -749,14 +759,14 @@ mod tests {
                 4,
                 &["e1d1", "e1f1", "e1d2", "e1f2"],
                 -180,
-                1_556,
+                1_536,
             ),
             (
                 "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
                 3,
                 &["e2a6"],
                 330,
-                11_228,
+                2_442,
             ),
         ];
         for (fen, depth, moves, score, nodes) in cases {
