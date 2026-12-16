@@ -5,12 +5,12 @@ search, no UCI) to "plays complete legal games in the console and in a GUI",
 and then makes it stronger. The design choices behind it are in
 [DECISIONS.md](DECISIONS.md); the `Dn` references point there.
 
-**Status (2026-12-15):** M0–M7 are done, so the engine counts as done (D1).
+**Status (2026-12-16):** M0–M7 are done, so the engine counts as done (D1).
 Lichess (M8) is postponed (D3). The work now is
 [improving the engine](#improving-the-engine-next):
 [M9: Performance](#m9-performance--release-v050) is done (release
-**v0.5.0**), and the
-[search milestones](#search-milestones-s1-s2-) come next.
+**v0.5.0**), and the [search milestones](#search-milestones-s1-s2-) have
+started with [S1](#s1-iterative-deepening-and-a-transposition-table--release-v060).
 
 ## How we work
 
@@ -308,10 +308,50 @@ Search milestones are named S1, S2, … (decided 2026-12-15). Their order and
 scope are planned with the author before the first one starts. The
 candidates:
 
-0. Transposition table (D31, moved here from M9.7) and iterative deepening
-   without a clock (search depth 1, 2, … up to the set depth). They go
-   together: the table keeps each round's best moves, and the next round
-   searches them first.
+#### S1: Iterative deepening and a transposition table → release **v0.6.0**
+
+Planned with the author on 2026-12-16. Iterative deepening searches depth
+1, then 2, … up to the set depth, and tries each round's best move first in
+the next. The transposition table (D31) remembers searched positions: the
+same position reached by another move order, in a later round or on a
+later move is looked up instead of searched again, and its remembered best
+move is searched first. Together they reach the same depth with much less
+work. No clock yet: the depth is still fixed.
+
+- **Who:** each step in its own session, briefed and reviewed by the
+  coordinator session; the author merges.
+- **Docs:** each step adds its plain-language explanation to
+  `docs/ARCHITECTURE.md` and a row to `docs/PROGRESS.md`.
+- **Options** (D34): run-time UCI options, since they are read once per
+  move and cost no speed.
+
+1. **Iterative deepening.** Depth 1, 2, … up to the set depth; at the root,
+   the previous round's best move is searched first. One `info` line per
+   finished depth: `depth`, `score`, `nodes`, `time` and the planned line
+   (`pv`). Success: at the same depth and seed it finds exactly the same
+   scores and the same moves as `v0.5.0` (the random choice among equal
+   moves must pick the same one). It is merged even if `bench` is a little
+   slower, since it repeats the shallow rounds; the time is recorded as
+   measured.
+2. **Transposition table** (D31, D34). 16-byte slots: the rest of the
+   position's Zobrist key (to tell positions that share a slot apart), the
+   best move, the score (mate scores stored relative to the position), the
+   depth searched and the kind of score (exact, at least, at most). A new
+   result always replaces the old one in its slot. A remembered move is
+   checked for legality before it is used. The table lasts for the whole
+   game and is wiped by `ucinewgame`; `bench` wipes it before each of its
+   positions, so its node count stays repeatable. Options: `Hash`, `Clear
+   Hash`, `KeepHash`, `RandomTies` (D34). Measured by `bench` time with the
+   table and without it (`Hash` 0), with the nodes saved, and by a 200-game
+   match against `v0.5.0` at the same depth.
+3. **Deeper defaults** (D34): `go` and `bench` both search depth 6 (today
+   4 and 5). Measured on 2026-12-16 before S1: depth 6 takes about 0.4 s a
+   move (21 s for all of `bench`), and S1 makes it cheaper. A match against
+   `v0.5.0` at its depth 4 shows the strength gained. From here on,
+   `bench`'s node count and speed are new reference numbers.
+4. **Release v0.6.0**, with notes on the findings as for v0.5.0.
+
+#### Later search milestones
 
 The search and evaluation features taken out of M6 (2026-12-14), in the
 order D18 sets:
@@ -352,6 +392,12 @@ order D18 sets:
   - Multi-threaded search (Lazy SMP: several threads search the same
     position and share the transposition table). Only after S1 has added
     that table, and with a `Threads` option (default 1).
+- Smarter transposition-table replacement: keep the deeper result, or two
+  results per slot (one deepest, one newest), as strong engines do (S1
+  starts with "always replace", 2026-12-16).
+- A friendly message instead of a crash ("illegal instruction") when the
+  engine is started on a CPU without POPCNT (D33), like PEXT's start-up
+  check.
 
 ## Open questions
 
