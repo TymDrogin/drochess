@@ -43,10 +43,10 @@
 pub mod tt;
 
 use crate::config::EngineConfig;
-use crate::eval::{evaluate, Score};
+use crate::eval::{evaluate, Score, PIECE_VALUES};
 use crate::movegen::{is_in_check, legal_moves, make_move_if_legal, pseudo_legal_moves};
 use crate::position::Position;
-use crate::types::Move;
+use crate::types::{Move, PieceType};
 use tt::{score_from_table, score_to_table, Bound, Entry, TranspositionTable};
 
 /// The score of giving checkmate on the move. Being mated `ply` half-moves
@@ -281,9 +281,14 @@ impl<'t> Searcher<'t> {
         }
         let moves = legal_moves(pos);
         let first = previous_best.or_else(|| self.probe(pos.zobrist_key)?.best_move);
+        // Generation indices, in search order: captures by MVV-LVA, then the
+        // rest. The first move goes in front of them.
         let mut order: Vec<usize> = (0..moves.len()).collect();
+        let keys: Vec<u16> = moves.iter().map(|&m| capture_key(pos, m)).collect();
+        order.sort_by_key(|&i| std::cmp::Reverse(keys[i]));
         if let Some(i) = moves.iter().position(|&m| Some(m) == first) {
-            order[..=i].rotate_right(1);
+            let at = order.iter().position(|&o| o == i).expect("i is in order");
+            order[..=at].rotate_right(1);
         }
         let mut best_score = -INFINITY;
         // (Generation index, principal variation) of each best move.
@@ -391,11 +396,14 @@ impl<'t> Searcher<'t> {
         // position that shares the key, which can happen though it's very
         // unlikely, isn't in the list, and is then simply not moved forward.
         let mut moves = pseudo_legal_moves(pos);
+        let mut first = 0; // Moves before this index are already placed.
         if let Some(stored_move) = stored.and_then(|entry| entry.best_move) {
             if let Some(i) = moves.iter().position(|&m| m == stored_move) {
                 moves[..=i].rotate_right(1);
+                first = 1;
             }
         }
+        order_captures(pos, &mut moves[first..]);
         let mut best = -INFINITY;
         let mut best_move = None;
         for m in moves {
@@ -507,6 +515,65 @@ impl<'t> Searcher<'t> {
         if let Some(table) = self.table.as_mut() {
             table.store(entry);
         }
+    }
+}
+
+/// The order key of a move for MVV-LVA; a higher key is searched first. A
+/// quiet move has key 0. A capture has the victim's value in the high bits,
+/// so the most valuable victim wins, and in the low bits a number that is
+/// smaller for a more valuable attacker, so among equal victims the least
+/// valuable attacker wins. En passant takes a pawn, and a capture that
+/// promotes is a capture.
+#[inline]
+fn capture_key(pos: &Position, m: Move) -> u16 {
+    if !m.is_capture() {
+        return 0;
+    }
+    let (from, to, _) = m.decode();
+    let victim = if m.is_ep_capture() {
+        PieceType::Pawn
+    } else {
+        pos.board
+            .get_piece_at_square(to)
+            .map_or(PieceType::Pawn, |(pt, _)| pt)
+    };
+    let attacker = pos
+        .board
+        .get_piece_at_square(from)
+        .map_or(PieceType::Pawn, |(pt, _)| pt);
+    // The king is worth 0 in PIECE_VALUES but is the most valuable attacker.
+    let attacker_value = if attacker == PieceType::King {
+        PIECE_VALUES[PieceType::Queen as usize] + 1
+    } else {
+        PIECE_VALUES[attacker as usize]
+    };
+    // Values are at most 901: in units of 10 they fit in 7 bits, and the
+    // top bit marks a capture, so every capture outranks every quiet move.
+    (1 << 15)
+        | ((PIECE_VALUES[victim as usize] / 10) as u16) << 7
+        | (127 - (attacker_value / 10) as u16)
+}
+
+/// Puts the captures of `moves` first, in MVV-LVA order, and keeps the quiet
+/// moves after them in their old order (the sort is stable).
+fn order_captures(pos: &Position, moves: &mut [Move]) {
+    // 218 is the most moves any position has: the keys need no allocation.
+    let mut keys = [0u16; 218];
+    for (key, &m) in keys.iter_mut().zip(moves.iter()) {
+        *key = capture_key(pos, m);
+    }
+    // Insertion sort on (key, move): stable, and quick on a list that is
+    // mostly quiet moves with the same key.
+    for i in 1..moves.len() {
+        let (key, m) = (keys[i], moves[i]);
+        let mut j = i;
+        while j > 0 && keys[j - 1] < key {
+            keys[j] = keys[j - 1];
+            moves[j] = moves[j - 1];
+            j -= 1;
+        }
+        keys[j] = key;
+        moves[j] = m;
     }
 }
 
@@ -640,6 +707,26 @@ mod tests {
     }
 
     #[test]
+    fn captures_come_first_by_victim_then_attacker() {
+        // White: pawn b3, knight d4, queen d1, king h1. Black: queen a4,
+        // rook e6, pawns b5 and f5. The pawn takes the queen, the knight
+        // takes the rook, and then the knight takes the two pawns.
+        let pos = Position::from_fen("7k/8/4r3/1p3p2/q2N4/1P6/8/3Q3K w - - 0 1").unwrap();
+        let mut moves = pseudo_legal_moves(&pos);
+        let generated = moves.clone();
+        order_captures(&pos, &mut moves);
+        let uci: Vec<String> = moves.iter().map(|m| m.to_uci()).collect();
+        assert_eq!(&uci[..2], ["b3a4", "d4e6"]);
+        assert_eq!(moves.iter().filter(|m| m.is_capture()).count(), 4);
+        assert!(moves[..4].iter().all(|m| m.is_capture()));
+        assert!(moves[4..].iter().all(|m| !m.is_capture()));
+        // The quiet moves keep their generation order.
+        let quiet =
+            |ms: &[Move]| -> Vec<Move> { ms.iter().copied().filter(|m| !m.is_capture()).collect() };
+        assert_eq!(quiet(&moves), quiet(&generated));
+    }
+
+    #[test]
     fn node_counts_and_results_are_pinned() {
         // Scores, equally best moves and node counts of the whole search,
         // iterative deepening included. The moves and scores were taken
@@ -654,7 +741,7 @@ mod tests {
                     "c2c4", "d2d4", "e2e4", "f2f4", "g2g4", "h2h4", "b1a3", "b1c3", "g1f3", "g1h3",
                 ],
                 0,
-                18_278,
+                12_752,
             ),
             // Checkmate and stalemate at the root.
             ("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", 3, &[], -MATE, 0),
@@ -675,7 +762,7 @@ mod tests {
                 4,
                 &["e1f2"],
                 100,
-                1_629,
+                1_303,
             ),
             // The knight on e2 is pinned to its king.
             (
@@ -683,14 +770,14 @@ mod tests {
                 4,
                 &["e1d1", "e1f1", "e1d2", "e1f2"],
                 -180,
-                1_725,
+                1_611,
             ),
             (
                 "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
                 3,
                 &["e2a6"],
                 330,
-                11_752,
+                2_442,
             ),
         ];
         for (fen, depth, moves, score, nodes) in cases {
@@ -720,7 +807,7 @@ mod tests {
                     "c2c4", "d2d4", "e2e4", "f2f4", "g2g4", "h2h4", "b1a3", "b1c3", "g1f3", "g1h3",
                 ],
                 0,
-                17_419,
+                12_133,
             ),
             // Checkmate and stalemate at the root.
             ("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", 3, &[], -MATE, 0),
@@ -741,7 +828,7 @@ mod tests {
                 4,
                 &["e1f2"],
                 100,
-                1_338,
+                1_233,
             ),
             // The knight on e2 is pinned to its king.
             (
@@ -749,14 +836,14 @@ mod tests {
                 4,
                 &["e1d1", "e1f1", "e1d2", "e1f2"],
                 -180,
-                1_556,
+                1_536,
             ),
             (
                 "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
                 3,
                 &["e2a6"],
                 330,
-                11_228,
+                2_442,
             ),
         ];
         for (fen, depth, moves, score, nodes) in cases {
