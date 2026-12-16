@@ -274,7 +274,7 @@ tables, which also reward good squares, are planned next (see the roadmap).
 ### Search
 
 [`search`](https://tymdrogin.github.io/drochess/drochess/search/fn.search.html)
-looks ahead a fixed number of half-moves (4 by default, D18) and picks the
+looks ahead a fixed number of half-moves (6 by default, D34) and picks the
 move with the best score:
 
 ```text

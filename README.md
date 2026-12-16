@@ -21,7 +21,7 @@ rebuilt after every merge into `dev`.
 Release `v0.5.0` ("faster") searches about **2.5× faster** than `v0.4.0`
 and generates moves about a quarter faster, while playing exactly the same
 moves. It speaks UCI, so it runs in any chess GUI (Cute Chess, Arena) or
-match tool, and it looks 4 half-moves ahead to pick its move.
+match tool, and it looks 6 half-moves ahead to pick its move.
 
 - **Performance** (roadmap M9): magic bitboards for sliding pieces, an
   opt-in PEXT build, and a lazy legality check in the search. What was
@@ -38,7 +38,7 @@ match tool, and it looks 4 half-moves ahead to pick its move.
   Slider attacks by magic bitboards, or PEXT in an opt-in build.
 - **UCI**: `uci`, `isready`, `ucinewgame`, `position`, `go`, `stop`, `quit`,
   `setoption` (options `Seed` and `AlphaBeta`).
-- **Search**: alpha-beta to a fixed depth (`go depth N`, 4 by default),
+- **Search**: alpha-beta to a fixed depth (`go depth N`, 6 by default),
   reached by iterative deepening with an `info` line and planned line per depth,
   material evaluation, checkmate, stalemate, repetition and the 50-move rule,
   about 23 million positions per second in `bench`.

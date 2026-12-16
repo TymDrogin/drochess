@@ -363,6 +363,11 @@ work. No clock yet: the depth is still fixed.
    move (21 s for all of `bench`), and S1 makes it cheaper. A match against
    `v0.5.0` at its depth 4 shows the strength gained. From here on,
    `bench`'s node count and speed are new reference numbers.
+   **Done 2026-12-16:** both defaults are 6. `bench` visits 96,431,076
+   positions (434,468,735 with `Hash` 0), the new reference, in about 5 s;
+   a move takes about 106 ms on average, against about 2.7 ms for `v0.5.0`
+   at depth 4. Strength: +387 ± 58 Elo against `v0.5.0` at its depth 4 (200
+   games: 165 wins, 4 losses, 31 draws). See `docs/PROGRESS.md`.
 4. **Release v0.6.0**, with notes on the findings as for v0.5.0.
 
 #### Later search milestones
