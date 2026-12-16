@@ -64,6 +64,41 @@ pub fn pseudo_legal_moves(pos: &Position) -> Vec<Move> {
     moves
 }
 
+/// The pseudo-legal moves quiescence search plays (D35): every capture (en
+/// passant and capturing promotions included) and every promotion to a
+/// queen. The same moves, in the same order, as filtering
+/// [`pseudo_legal_moves`] with [`Move::is_capture_or_queen_promotion`], but
+/// without generating the quiet moves first.
+pub fn pseudo_legal_captures(pos: &Position) -> Vec<Move> {
+    let mut moves = Vec::with_capacity(32);
+    let mut masks = Masks::new(pos);
+    // The pieces may only move onto enemy pieces.
+    masks.targets = masks.enemies;
+
+    pawn_captures(pos, &masks, &mut moves);
+    knight_moves(pos, &masks, &mut moves);
+    bishop_moves(pos, &masks, &mut moves);
+    rook_moves(pos, &masks, &mut moves);
+    queen_moves(pos, &masks, &mut moves);
+    king_moves(pos, &masks, &mut moves);
+    moves
+}
+
+/// Checks that [`pseudo_legal_captures`] gives exactly the filtered
+/// [`pseudo_legal_moves`] in `pos` and every position up to `depth` legal
+/// moves below it.
+#[cfg(test)]
+pub(crate) fn assert_captures_match_filtering(pos: &Position, depth: u8) {
+    let mut filtered = pseudo_legal_moves(pos);
+    filtered.retain(|m| m.is_capture_or_queen_promotion());
+    assert_eq!(pseudo_legal_captures(pos), filtered, "{}", pos.to_fen());
+    if depth > 0 {
+        for m in legal_moves(pos) {
+            assert_captures_match_filtering(&pos.make_move(m), depth - 1);
+        }
+    }
+}
+
 /// Every legal move for the side to move (D11): the pseudo-legal moves that
 /// don't leave our own king attacked. Each one is played on a copy of the
 /// position to check, by [`make_move_if_legal`]. Castling is already fully checked
@@ -229,6 +264,37 @@ fn pawn_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
     // En passant. The pawns that can capture onto the square are those an
     // enemy pawn standing on it would attack: the same reverse lookup that
     // Stockfish uses.
+    if let Some(ep) = pos.en_passant {
+        let attackers = PAWN_ATTACKS[us.opposite() as usize][ep.get_index()] & Bitboard::new(pawns);
+        for from in attackers {
+            moves.push(Move::encode(from, ep, MoveFlags::EpCapture));
+        }
+    }
+}
+
+/// The pawn moves of [`pawn_moves`] that [`pseudo_legal_captures`] wants, in
+/// the same order: pushes to the last rank as queen promotions only, then
+/// the captures, then en passant.
+#[inline(always)]
+fn pawn_captures(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+    let us = pos.side_to_move;
+    let pawns = pos.board.get_bitboard_of(PieceType::Pawn, us).as_u64();
+    let empty = !masks.occupancy.as_u64();
+    let (up, up_left, up_right, promotion_rank) = match us {
+        Side::White => (NORTH, NORTHWEST, NORTHEAST, RANK_8),
+        Side::Black => (SOUTH, SOUTHWEST, SOUTHEAST, RANK_1),
+    };
+
+    let promoting = shift(pawns, up) & empty & promotion_rank;
+    push_pawn_moves(promoting, up, MoveFlags::QueenPromotion, moves);
+
+    let enemies = masks.enemies.as_u64();
+    for (dir, keep) in [(up_left, NOT_H_FILE), (up_right, NOT_A_FILE)] {
+        let captures = shift(pawns, dir) & keep & enemies;
+        push_pawn_moves(captures & !promotion_rank, dir, MoveFlags::Capture, moves);
+        push_promotions(captures & promotion_rank, dir, &CAPTURE_PROMOTIONS, moves);
+    }
+
     if let Some(ep) = pos.en_passant {
         let attackers = PAWN_ATTACKS[us.opposite() as usize][ep.get_index()] & Bitboard::new(pawns);
         for from in attackers {

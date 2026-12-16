@@ -50,7 +50,9 @@ pub mod tt;
 
 use crate::config::EngineConfig;
 use crate::eval::{evaluate, Score};
-use crate::movegen::{is_in_check, legal_moves, make_move_if_legal, pseudo_legal_moves};
+use crate::movegen::{
+    is_in_check, legal_moves, make_move_if_legal, pseudo_legal_captures, pseudo_legal_moves,
+};
 use crate::position::Position;
 use crate::types::Move;
 use ordering::order_moves;
@@ -479,8 +481,7 @@ impl<'t> Searcher<'t> {
             return stand_pat;
         }
         alpha = alpha.max(stand_pat);
-        let mut moves = pseudo_legal_moves(pos);
-        moves.retain(|m| m.is_capture_or_queen_promotion());
+        let mut moves = pseudo_legal_captures(pos);
         order_moves(pos, &mut moves, None);
         for m in moves {
             let Some(child) = make_move_if_legal(pos, m) else {

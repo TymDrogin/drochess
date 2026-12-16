@@ -206,6 +206,15 @@ mod tests {
     }
 
     #[test]
+    fn the_capture_generator_matches_filtering_on_bench_positions() {
+        // Every position up to two moves below each bench position.
+        for line in POSITIONS {
+            let (position, _) = parse_bench_line(line);
+            crate::movegen::assert_captures_match_filtering(&position, 2);
+        }
+    }
+
+    #[test]
     fn the_table_changes_nothing_at_depth_two() {
         // At depth 2 the table can't help: only the positions one half-move
         // below the root are stored (the leaves below them aren't), and no

@@ -60,6 +60,18 @@ mod tests {
     const POSITION_6_COUNTS: [u64; 5] = [46, 2_079, 89_890, 3_894_594, 164_075_551];
 
     /// Checks every depth from 1 up to `max_depth`.
+    #[test]
+    fn the_capture_generator_matches_filtering_on_perft_positions() {
+        // Every position up to two moves below each perft position, which
+        // between them have promotions, en passant and castling.
+        for fen in [
+            START, KIWIPETE, POSITION_3, POSITION_4, POSITION_5, POSITION_6,
+        ] {
+            let pos = Position::from_fen(fen).unwrap();
+            crate::movegen::assert_captures_match_filtering(&pos, 2);
+        }
+    }
+
     fn check(fen: &str, counts: &[u64], max_depth: u8) {
         let pos = Position::from_fen(fen).unwrap();
         for depth in 1..=max_depth {
