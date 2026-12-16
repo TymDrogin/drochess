@@ -22,8 +22,8 @@
 //! use the BMI2 `pext` instruction instead (the private `pext` module): the
 //! masked occupancy's bits, packed together, index the table directly. That
 //! needs a CPU with BMI2 and a build that enables it; the default build, and
-//! the official one, use magic bitboards on any x86-64 CPU (D14). The magic
-//! lookup stays compiled either way, so the tests check both.
+//! the official one, use magic bitboards on any x86-64 CPU with POPCNT (D14,
+//! D33). The magic lookup stays compiled either way, so the tests check both.
 
 use std::sync::LazyLock;
 

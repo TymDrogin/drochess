@@ -192,7 +192,8 @@ order.
 - **Same search:** items 1–6 must not change what the engine plays. The
   perft counts and `bench`'s node count (43,653,997) stay identical, and
   each pull request shows it.
-- **Limits:** no new dependencies; one build that runs on any x86-64 PC;
+- **Limits:** no new dependencies; one build that runs on any x86-64 PC
+  (changed 2026-12-16: any from about 2008, D33);
   `unsafe` only for magic bitboards and PEXT (D30).
 - **Who:** each item is done in its own session, briefed by the coordinator
   session, which also reviews the pull request before the author merges it.
@@ -278,6 +279,12 @@ The task: switch POPCNT on for every build (`.cargo/config.toml`, and the
 Windows release workflow, whose `RUSTFLAGS` would override it), measure it
 with `scripts/measure.py`, and update the user guide's CPU requirement.
 Same search: `bench` still visits 43,653,997 nodes.
+**Done 2026-12-16:** POPCNT is on for every x86-64 build
+(`.cargo/config.toml`; the Windows workflow, CI's PEXT job and the PEXT
+build instructions add `+popcnt` to their `RUSTFLAGS`). Next to `dev`,
+averages of 10 runs: `bench` 27.4 M → 29.2 M nodes/s (+6.6 %) with the same
+43,653,997 nodes; `perft 6` unchanged (−0.8 %, noise). `bench 4` runs
+13.6 % fewer instructions (2,098 M → 1,814 M). See `docs/PROGRESS.md`.
 
 ### Next: `perft` on the command line
 

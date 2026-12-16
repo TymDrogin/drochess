@@ -21,6 +21,7 @@ the code looks like. Notes on each row follow the tables.
 | M9.2: PEXT (opt-in) | 2026-12-15 | 13.5 M (43,653,997 nodes) | 48 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
 | M9.4: lazy legality check | 2026-12-15 | 27.2 M (43,653,997 nodes) | 46 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
 | M9: performance, `v0.5.0` | 2026-12-15 | 22.9 M (43,653,997 nodes) | 41 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
+| POPCNT (D33) | 2026-12-16 | 29.2 M (43,653,997 nodes) | 47 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
 
 ### Code
 
@@ -38,6 +39,7 @@ the code looks like. Notes on each row follow the tables.
 | M9.2: PEXT (opt-in) | 1 | 2,812 | 1,827 | 136 | 164 (+6 ignored) | 0 | 15 | 5 | 7 | 6.9 s |
 | M9.4: lazy legality check | 1 | 2,818 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 7.0 s |
 | M9: performance, `v0.5.0` | 11 | 2,813 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 8.3 s |
+| POPCNT (D33) | 1 | 2,813 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 7.0 s |
 
 ### Notes
 
@@ -230,6 +232,22 @@ the code looks like. Notes on each row follow the tables.
   code (D30). The PR count is the 10 PRs merged since `v0.4.0` (#50–#55,
   #57–#59, #61; #56 and #60 were closed) plus this release PR, docs and
   the Windows build included.
+- **POPCNT (D33):** every x86-64 build now uses the POPCNT instruction
+  (`.cargo/config.toml`), so `Bitboard::count`, which the material
+  evaluation calls for every piece type, is one instruction instead of
+  about 15. Official builds therefore need a CPU from about 2008 or later
+  (Intel from 2008, AMD from 2007). No engine code changed. The search is
+  unchanged (43,653,997 bench nodes, same perft counts), so no match was
+  played. Next to `dev` on the same machine, averages of 10 runs: `bench`
+  27.4 M (±2.2 %) → 29.2 M (±3.1 %) nodes/s, +6.6 %; `perft 6` 47.3 M
+  (±6.1 %) → 46.9 M (±7.8 %), −0.8 %, unchanged within noise, as expected,
+  since perft counts no bits. Instructions counted with Valgrind
+  (cachegrind), which cloud noise doesn't affect: `bench 4` 2,098,028,739 →
+  1,813,739,353 (−13.6 %); `perft 5` 1,632,401,466 → 1,632,401,334 (the
+  same). The time gain is smaller than the instruction saving, probably
+  because the software bit count's simple instructions run several at once.
+  The release binary has
+  12 `popcnt` instructions (0 before). Size and memory are unchanged.
 
 ## How each column is measured
 
