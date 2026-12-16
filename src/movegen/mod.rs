@@ -11,6 +11,9 @@
 //!    The search skips the list and calls [`make_move_if_legal`] on each move as it
 //!    reaches it, so moves a cutoff skips are never checked.
 //!
+//! Quiescence search needs only the captures and queen promotions, so
+//! [`pseudo_legal_captures`] generates just those, without the quiet moves.
+//!
 //! This "generate, then filter" approach is simple and hard to get wrong. Top
 //! engines such as Stockfish generate legal moves directly using pins, which
 //! is faster but has many more special cases. [`perft`] checks the result
