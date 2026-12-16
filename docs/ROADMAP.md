@@ -351,6 +351,13 @@ work. No clock yet: the depth is still fixed.
    Hash`, `KeepHash`, `RandomTies` (D34). Measured by `bench` time with the
    table and without it (`Hash` 0), with the nodes saved, and by a 200-game
    match against `v0.5.0` at the same depth.
+   **Done 2026-12-16:** `bench` visits 12,461,412 positions instead of
+   42,621,456 and takes 0.60 s instead of 1.50 s (same build, `Hash` 16
+   against 0; nodes per second drop by about a third, time by 60 %); at
+   depth 6, 5.0 s instead of 16.0 s. `Hash` 0 searches exactly as before.
+   The bench positions keep their moves and scores (147 of 147 at depths
+   4–6 with seed 1). Strength +33 ± 38 Elo against `v0.5.0` (0 within the
+   margin). Peak memory 18.6 MB. See `docs/PROGRESS.md`.
 3. **Deeper defaults** (D34): `go` and `bench` both search depth 6 (today
    4 and 5). Measured on 2026-12-16 before S1: depth 6 takes about 0.4 s a
    move (21 s for all of `bench`), and S1 makes it cheaper. A match against

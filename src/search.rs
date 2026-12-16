@@ -31,8 +31,9 @@
 //! each position: its score, how deep it was searched, whether that score is
 //! exact or only a bound, and its best move. When a position comes up again
 //! (by another move order, in the next round, or on the next move of the
-//! game), the search can return the remembered score instead of
-//! searching, and otherwise searches the remembered move first.
+//! game) and was remembered from a search at least as deep, the search can
+//! often return the remembered score instead of searching; otherwise it
+//! searches the remembered move first.
 //!
 //! Draws (D20): a position that repeats one earlier in the game or in the
 //! search line, or that reaches the 50-move rule, scores 0. Counting the

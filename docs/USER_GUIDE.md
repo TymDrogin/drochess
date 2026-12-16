@@ -252,14 +252,18 @@ depth given, and prints:
 
 ```text
 ===========================
-Total time (ms) : 1455
-Nodes searched  : 42621456
-Nodes/second    : 29276674
+Total time (ms) : 652
+Nodes searched  : 12461412
+Nodes/second    : 19095222
 ```
 
 The node count is the same on every computer, so it shows whether a change
-altered the search; nodes per second measures speed. `drochess bench [depth]`
-on the command line does the same and exits.
+altered the search; the time measures speed. `drochess bench [depth]`
+on the command line does the same and exits. The console's `bench` uses the
+current options, so `setoption name Hash value 0` then `bench` shows the
+search without the transposition table (42,621,456 nodes). `bench` uses a
+table of its own and empties it before each position, so the count doesn't
+depend on what was searched before.
 
 ### `play [white|black]`: play in the terminal
 
@@ -291,10 +295,18 @@ engine's settings.
 |---|---|---|---|
 | `Seed` | number, 0 to 2147483647 | 0 | When several moves are equally good, Drochess picks one at random, so games vary. A seed other than 0 makes those choices repeatable: the same seed and moves give the same game. 0 means a new random seed each run. |
 | `AlphaBeta` | true/false | true | Alpha-beta pruning in the search. Off gives the same moves and scores but visits many more positions; it is there to compare the two. |
+| `Hash` | number, 0 to 1024 | 16 | The size of the transposition table in megabytes: the engine's memory of positions it has already searched, so it doesn't search them again. Bigger remembers more; 0 turns the table off (the search is then exactly as without one). Changing it empties the table. |
+| `Clear Hash` | button | – | Empties the transposition table now. `ucinewgame` (a new game in a GUI) does the same. |
+| `KeepHash` | true/false | true | Whether the table is kept from one move to the next. On, what the engine learned while thinking about one move helps with the next. Off, it is emptied before every move, so each move is thought about from scratch. |
+| `RandomTies` | true/false | true | What to play when several moves are equally good. On: one of them at random (see `Seed`), so games vary. Off: always the first of them in the engine's own move order, so the same position always gets the same move. |
 
 Example:
 
 ```text
 setoption name Seed value 7
 setoption name AlphaBeta value false
+setoption name Hash value 64
+setoption name Clear Hash
 ```
+
+`Clear Hash` is a button, so it has no `value`.
