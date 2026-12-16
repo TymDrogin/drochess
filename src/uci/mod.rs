@@ -16,9 +16,10 @@ use std::io::{self, BufRead, Write};
 use std::time::{Duration, Instant};
 
 use crate::config::{EngineConfig, OptionError};
+use crate::eval::Score;
 use crate::movegen::legal_moves;
 use crate::position::{Position, DEFAULT_FEN};
-use crate::search::{mate_in, search, SearchResult};
+use crate::search::{mate_in, search, search_with_info, DepthInfo};
 use crate::types::{Move, Side};
 
 pub use command::{parse, Command, StartingPosition};
@@ -115,17 +116,32 @@ impl Uci {
             Command::Go { depth } => {
                 let depth = depth.unwrap_or(DEFAULT_GO_DEPTH).max(1);
                 let start = Instant::now();
-                let result = search(
+                // One `info` line per finished depth, written as soon as
+                // it is known; the first write error is kept and returned.
+                let mut written = Ok(());
+                let result = search_with_info(
                     &self.position,
                     &self.history,
                     depth,
                     &self.config,
                     &mut self.rng,
+                    |info| {
+                        if written.is_ok() {
+                            written = writeln!(out, "{}", info_line(info, start.elapsed()))
+                                .and_then(|()| out.flush());
+                        }
+                    },
                 );
-                writeln!(out, "{}", info_line(depth, &result, start.elapsed()))?;
-                // The null move `0000` when there is no legal move.
-                let best = result.best_move.map_or("0000".to_string(), |m| m.to_uci());
-                writeln!(out, "bestmove {best}")?;
+                written?;
+                let Some(best) = result.best_move else {
+                    // No legal move: depth 0 and the null move `0000`, as
+                    // in Stockfish.
+                    writeln!(out, "info depth 0 score {}", score_text(result.score))?;
+                    writeln!(out, "bestmove 0000")?;
+                    out.flush()?;
+                    return Ok(true);
+                };
+                writeln!(out, "bestmove {}", best.to_uci())?;
             }
             Command::Stop => {}
             Command::Quit => return Ok(false),
@@ -158,26 +174,30 @@ impl Uci {
     }
 }
 
-/// The UCI `info` line a GUI shows while the engine thinks: depth, score,
-/// nodes, time in milliseconds, nodes per second and the move it plans.
-/// Mates are reported in moves (`score mate 2`, or `-2` when being mated);
-/// other scores in centipawns. With no legal move the depth is 0, as in
-/// Stockfish.
-fn info_line(depth: u8, result: &SearchResult, time: Duration) -> String {
-    let score = match mate_in(result.score) {
-        Some(moves) => format!("mate {moves}"),
-        None => format!("cp {}", result.score),
-    };
-    let Some(best) = result.best_move else {
-        return format!("info depth 0 score {score}");
-    };
-    let nps = (result.nodes as f64 / time.as_secs_f64().max(1e-9)) as u64;
+/// The UCI `info` line a GUI shows while the engine thinks, one per
+/// finished depth: the depth, the score, the nodes and the time in
+/// milliseconds since `go`, nodes per second, and the principal variation
+/// (the line the engine expects both sides to play).
+fn info_line(info: &DepthInfo, time: Duration) -> String {
+    let nps = (info.nodes as f64 / time.as_secs_f64().max(1e-9)) as u64;
+    let pv: Vec<String> = info.pv.iter().map(|m| m.to_uci()).collect();
     format!(
-        "info depth {depth} score {score} nodes {} time {} nps {nps} pv {}",
-        result.nodes,
+        "info depth {} score {} nodes {} time {} nps {nps} pv {}",
+        info.depth,
+        score_text(info.score),
+        info.nodes,
         time.as_millis(),
-        best.to_uci()
+        pv.join(" ")
     )
+}
+
+/// A score as UCI writes it: mates in moves (`mate 2`, or `mate -2` when
+/// being mated), other scores in centipawns (`cp 35`).
+fn score_text(score: Score) -> String {
+    match mate_in(score) {
+        Some(moves) => format!("mate {moves}"),
+        None => format!("cp {score}"),
+    }
 }
 
 /// Reads UCI commands from standard input until `quit` or end of input.
@@ -359,13 +379,51 @@ mod tests {
             "position fen 6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1",
             "go depth 2",
         ]);
-        let info = out.lines().next().unwrap();
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines.len(), 3, "{out}");
+        // Depth 1 sees no mate yet; depth 2 finds Ra8#.
+        assert!(lines[0].starts_with("info depth 1 score cp "), "{out}");
         assert!(
-            info.starts_with("info depth 2 score mate 1 nodes "),
-            "{info}"
+            lines[1].starts_with("info depth 2 score mate 1 nodes "),
+            "{out}"
         );
-        assert!(info.ends_with(" pv a1a8"), "{info}");
-        assert_eq!(out.lines().nth(1), Some("bestmove a1a8"));
+        assert!(lines[1].ends_with(" pv a1a8"), "{out}");
+        assert_eq!(lines[2], "bestmove a1a8");
+    }
+
+    /// The number after `name` in an `info` line.
+    fn field(line: &str, name: &str) -> u64 {
+        let mut words = line.split_whitespace();
+        words.find(|w| *w == name).unwrap();
+        words.next().unwrap().parse().unwrap()
+    }
+
+    #[test]
+    fn go_reports_every_depth_and_the_planned_line() {
+        let (uci, out) = run_lines(&["position startpos moves e2e4 e7e5", "go depth 4"]);
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines.len(), 5, "{out}");
+        for (i, line) in lines[..4].iter().enumerate() {
+            assert_eq!(field(line, "depth"), i as u64 + 1, "{line}");
+        }
+        // Nodes and time count from `go`, so they never go down.
+        for pair in lines[..4].windows(2) {
+            assert!(field(pair[0], "nodes") < field(pair[1], "nodes"), "{out}");
+            assert!(field(pair[0], "time") <= field(pair[1], "time"), "{out}");
+        }
+        // The last line's planned line starts with the move played, and
+        // every move in it is legal in turn.
+        let pv: Vec<&str> = lines[3].split(" pv ").nth(1).unwrap().split(' ').collect();
+        assert_eq!(pv.len(), 4, "{out}");
+        assert_eq!(lines[4], format!("bestmove {}", pv[0]));
+        let mut position = uci.position;
+        for text in pv {
+            let m = legal_moves(&position)
+                .into_iter()
+                .find(|m| m.to_uci() == text)
+                .unwrap_or_else(|| panic!("illegal pv move {text}: {out}"));
+            position = position.make_move(m);
+        }
     }
 
     #[test]

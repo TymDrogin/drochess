@@ -333,6 +333,13 @@ work. No clock yet: the depth is still fixed.
    moves must pick the same one). It is merged even if `bench` is a little
    slower, since it repeats the shallow rounds; the time is recorded as
    measured.
+   **Done 2026-12-16:** same moves and scores as `v0.5.0` (all 49 bench
+   positions at depths 4 and 5, three seeds: 294 of 294 identical, plus a
+   test against a direct search). The shallow rounds cost about 9 % extra,
+   and searching the previous best move first saves about as much: `bench`
+   visits 42,621,456 positions instead of 43,653,997 and takes about the
+   same time (1.54 s → 1.49 s). Strength −7 ± 40 Elo against `v0.5.0`
+   (0 within the margin). See `docs/PROGRESS.md`.
 2. **Transposition table** (D31, D34). 16-byte slots: the rest of the
    position's Zobrist key (to tell positions that share a slot apart), the
    best move, the score (mate scores stored relative to the position), the

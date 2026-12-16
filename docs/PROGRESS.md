@@ -22,6 +22,7 @@ the code looks like. Notes on each row follow the tables.
 | M9.4: lazy legality check | 2026-12-15 | 27.2 M (43,653,997 nodes) | 46 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
 | M9: performance, `v0.5.0` | 2026-12-15 | 22.9 M (43,653,997 nodes) | 41 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
 | POPCNT (D33) | 2026-12-16 | 29.2 M (43,653,997 nodes) | 47 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
+| S1.1: iterative deepening | 2026-12-16 | 28.7 M (42,621,456 nodes) | 46 M | −7 ± 40 vs `v0.5.0` | 520 KB (431 KB stripped) | 2.7 MB |
 
 ### Code
 
@@ -40,6 +41,7 @@ the code looks like. Notes on each row follow the tables.
 | M9.4: lazy legality check | 1 | 2,818 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 7.0 s |
 | M9: performance, `v0.5.0` | 11 | 2,813 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 8.3 s |
 | POPCNT (D33) | 1 | 2,813 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 7.0 s |
+| S1.1: iterative deepening | 1 | 2,833 | 2,211 | 137 | 175 (+6 ignored) | 0 | 15 | 5 | 7 | 6.8 s |
 
 ### Notes
 
@@ -248,6 +250,27 @@ the code looks like. Notes on each row follow the tables.
   because the software bit count's simple instructions run several at once.
   The release binary has
   12 `popcnt` instructions (0 before). Size and memory are unchanged.
+- **S1.1: iterative deepening:** the search goes 1, 2, … half-moves deep up
+  to the depth asked for, trying the previous round's best move first at
+  the root, and `go` prints an `info` line per depth with the principal
+  variation. The moves and scores are the same as before: for all 49 bench
+  positions at depths 4 and 5, with seeds 1, 42 and 12345, `dev` and this
+  build sent the same `bestmove` and final score (294 of 294), and a test
+  compares iterative deepening with one direct search on ten positions,
+  depths 1 to 4, five seeds each. The extra rounds cost about 9 % more
+  positions (depths 1–4 of `bench` visit 3.7 M positions, depth 5 alone
+  43.7 M), but searching the previous best move first saves about as much,
+  so `bench` now visits 42,621,456 positions, 2.4 % fewer. Next to `dev`,
+  averages of 10 runs: `bench` 28.3 M (±9.3 %) → 28.7 M (±4.3 %) nodes/s
+  (+1.3 %; a first run gave +4.1 %), that is 1.54 s → 1.49 s for the whole
+  `bench`; `perft 6` 47.1 M → 45.7 M (−3.0 %, noise: move generation is
+  untouched, perft counts unchanged). Strength −7 ± 40 Elo against
+  `v0.5.0` (200 games: 64 wins, 68 losses, 68 draws), 0 within the margin,
+  as expected for the same moves; the games still differ because ties are
+  picked at random with a fresh seed. The binary grew by 14 KB
+  (506.6 → 520.7 KB next to `dev` on this machine), from writing the
+  principal variation. The test-code jump since the POPCNT row includes
+  the command-line tests merged without a row of their own.
 
 ## How each column is measured
 
