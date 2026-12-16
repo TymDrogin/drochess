@@ -27,6 +27,7 @@ the code looks like. Notes on each row follow the tables.
 | S1.3: depth 6 | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 45 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.6 MB |
 | S1: search, `v0.6.0` | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 44 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.7 MB |
 | S2.1: MVV-LVA | 2026-12-16 | 10.8 M (16,500,601 nodes, depth 6) | not run | not measured | 546 KB (453 KB stripped) | 18.6 MB |
+| S2.2: quiescence search | 2026-12-16 | 11.1 M (73,652,489 nodes, depth 6) | 48 M | +217 ± 51 vs S2.1 | 541 KB (449 KB stripped) | 18.6 MB |
 
 ### Code
 
@@ -50,6 +51,7 @@ the code looks like. Notes on each row follow the tables.
 | S1.3: depth 6 | 1 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.4 s |
 | S1: search, `v0.6.0` | 9 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
 | S2.1: MVV-LVA | 0 | 2,991 | 2,719 | 141 | 202 (+8 ignored) | 0 | 15 | 5 | 7 | 6.7 s |
+| S2.2: quiescence search | 0 | 2,872 | 3,137 | 135 | 210 (+9 ignored) | 0 | 15 | 5 | 7 | 8.5 s |
 
 ### Notes
 
@@ -370,6 +372,34 @@ the code looks like. Notes on each row follow the tables.
   Elo is 0 by construction. Perft is not run, as
   move generation is unchanged. Pinned node counts in the tests changed
   (both search tests; the moves and scores did not).
+- **S2.2: quiescence search:** at depth 0 the search stands pat on the
+  evaluation and then plays out every capture and queen promotion, in
+  MVV-LVA order, with no depth limit (D35). The plain textbook version: no
+  check handling, mate or stalemate detection, table or repetition check
+  inside it, and it always prunes, even with `AlphaBeta` off. Next to `dev`
+  (S2.1, which searches exactly as `Quiescence` off: 16,500,601 nodes),
+  averages of 10 runs: `bench` (depth 6, `Hash` 16) goes from 16,500,601
+  nodes at 11.2 M/s (±5.3 %), about 1.5 s, to 73,652,489 nodes at 11.1 M/s
+  (±6.6 %), about 6.6 s; about 0.135 s per position, well under the 0.5 s
+  per move that would make depth 6 too slow, so depth 6 stays. Two
+  artificial positions packed with pieces (37 and 38 of the 49) take 53 M
+  of the 73.7 M nodes. With `Hash 0`, 268,031,385 nodes (single run,
+  43 s). A first version that also searched every reply to a check went to
+  560 M nodes and was dropped. **Experiment:** a dedicated
+  `pseudo_legal_captures` generator, instead of generating every move and
+  filtering, gives the same moves in the same order (tested on every
+  position up to two moves below the bench and perft positions), so the
+  same nodes, and cuts `bench` from 10.89 s (±6.2 %) to 7.09 s (±14.4 %),
+  −35 % (10 alternating runs each); it is kept. Perft 6 is
+  48.9 M → 47.6 M/s (±9.4 %), within noise: the full generator is
+  unchanged. Strength: +217 ± 51 Elo against S2.1 (`dev` at f143eb2),
+  200 games at 10 s + 0.1 s: 141 wins, 30 losses, 29 draws, no time
+  losses. Line
+  counts come from a fresh `tokei` 15.0, which counts differently from the
+  earlier rows' version: run on both trees, it counts 5,453 code lines in
+  `src/` on `dev` and 5,742 here (+289), so the drop in engine lines is the
+  tool's. The two ignored `bench` tests still pinned the counts from before
+  S2.1; they are updated.
 
 ## How each column is measured
 
