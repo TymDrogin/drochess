@@ -23,7 +23,7 @@ line the engine keeps searching captures until the position is quiet, so it
 no longer "wins" a piece that is taken back just beyond its depth. Captures
 are tried most valuable victim first (MVV-LVA), which keeps that search
 small. It still looks 6 half-moves ahead and answers a move in about 0.1 s,
-and beat `v0.6.0` by about **STRENGTH_PLACEHOLDER**. It speaks UCI, so it
+and beat `v0.6.0` by about **+241 Elo** (142 wins, 22 losses, 36 draws in 200 games). It speaks UCI, so it
 runs in any chess GUI (Cute Chess, Arena) or match tool, and needs a CPU
 from about 2008 or later (POPCNT).
 
