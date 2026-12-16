@@ -92,9 +92,9 @@ pub struct DepthInfo<'a> {
     pub pv: &'a [Move],
 }
 
-/// [`search`], calling `on_depth` after each finished depth (iterative
-/// deepening searches depth 1, then 2, and so on up to `depth`). It is not
-/// called when the side to move has no legal move.
+/// [`search`], calling `on_depth_completed` after each depth is fully
+/// searched (iterative deepening searches depth 1, then 2, and so on up to
+/// `depth`). It is not called when the side to move has no legal move.
 ///
 /// The result is the same as one search straight to `depth`: the root
 /// keeps searching every move with a window one below the best score so
@@ -107,11 +107,11 @@ pub fn search_with_info(
     depth: u8,
     config: &EngineConfig,
     rng: &mut fastrand::Rng,
-    mut on_depth: impl FnMut(&DepthInfo),
+    mut on_depth_completed: impl FnMut(&DepthInfo),
 ) -> SearchResult {
     let depth = depth.max(1);
     let mut searcher = Searcher::new(config, history);
-    let root = searcher.deepen(pos, depth, &mut on_depth);
+    let root = searcher.iterative_deepening(pos, depth, &mut on_depth_completed);
     if root.lines.is_empty() {
         return SearchResult {
             best_move: None,
@@ -120,7 +120,7 @@ pub fn search_with_info(
         };
     }
     let pv = &root.lines[rng.usize(..root.lines.len())];
-    on_depth(&DepthInfo {
+    on_depth_completed(&DepthInfo {
         depth,
         score: root.score,
         nodes: searcher.nodes,
@@ -138,7 +138,7 @@ pub fn search_with_info(
 /// in move-generation order. With no legal move, the mate or stalemate
 /// score and no lines.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct RootResult {
+struct RootSearchResult {
     score: Score,
     lines: Vec<Vec<Move>>,
 }
@@ -189,40 +189,41 @@ impl Searcher {
     /// `depth` and returns the last round's result. Each round tries the
     /// previous round's best move first (the first of the tied ones in
     /// move-generation order), then the rest in generation order. Calls
-    /// `on_round` after every round but the last, with the first line.
-    fn deepen(
+    /// `on_depth_completed` after each depth but the last is fully
+    /// searched, with the first line.
+    fn iterative_deepening(
         &mut self,
         pos: &Position,
         depth: u8,
-        on_round: &mut impl FnMut(&DepthInfo),
-    ) -> RootResult {
-        let mut first = None;
+        on_depth_completed: &mut impl FnMut(&DepthInfo),
+    ) -> RootSearchResult {
+        let mut previous_best = None;
         for d in 1..depth {
-            let root = self.root(pos, d, first);
+            let root = self.search_root(pos, d, previous_best);
             let Some(line) = root.lines.first() else {
                 return root; // No legal move: every depth says the same.
             };
-            on_round(&DepthInfo {
+            on_depth_completed(&DepthInfo {
                 depth: d,
                 score: root.score,
                 nodes: self.nodes,
                 pv: line,
             });
-            first = Some(line[0]);
+            previous_best = Some(line[0]);
         }
-        self.root(pos, depth, first)
+        self.search_root(pos, depth, previous_best)
     }
 
-    /// [`Searcher::root`] in generation order, keeping only the moves: the
+    /// [`Searcher::search_root`] in generation order, keeping only the moves: the
     /// best score and every move that reaches it.
     #[cfg(test)]
     fn best_moves(&mut self, pos: &Position, depth: u8) -> (Score, Vec<Move>) {
-        let root = self.root(pos, depth, None);
+        let root = self.search_root(pos, depth, None);
         (root.score, root.lines.iter().map(|line| line[0]).collect())
     }
 
-    /// The root of the search, to `depth`: see [`RootResult`]. `first`, when
-    /// it is a legal move, is searched before the others.
+    /// The root of the search, to `depth`: see [`RootSearchResult`]. `previous_best`,
+    /// when it is a legal move, is searched before the others.
     ///
     /// To find *all* the equally best moves, each move is searched with a window
     /// starting one below the best score so far, instead of at it. A move that
@@ -232,14 +233,19 @@ impl Searcher {
     /// makes the result independent of the order the moves are tried in:
     /// every move that reaches the best score gets its exact score, and every
     /// other move a score below it.
-    fn root(&mut self, pos: &Position, depth: u8, first: Option<Move>) -> RootResult {
+    fn search_root(
+        &mut self,
+        pos: &Position,
+        depth: u8,
+        previous_best: Option<Move>,
+    ) -> RootSearchResult {
         let needed = usize::from(depth) + 1;
         if self.pv.len() < needed {
             self.pv.resize_with(needed, || Vec::with_capacity(needed));
         }
         let moves = legal_moves(pos);
         let mut order: Vec<usize> = (0..moves.len()).collect();
-        if let Some(i) = moves.iter().position(|&m| Some(m) == first) {
+        if let Some(i) = moves.iter().position(|&m| Some(m) == previous_best) {
             order[..=i].rotate_right(1);
         }
         let mut best_score = -INFINITY;
@@ -266,13 +272,13 @@ impl Searcher {
             }
         }
         if best.is_empty() {
-            return RootResult {
+            return RootSearchResult {
                 score: no_moves_score(pos, 0),
                 lines: Vec::new(),
             };
         }
         best.sort_unstable_by_key(|&(i, _)| i);
-        RootResult {
+        RootSearchResult {
             score: best_score,
             lines: best.into_iter().map(|(_, line)| line).collect(),
         }
@@ -527,7 +533,7 @@ mod tests {
         for (fen, depth, moves, score, nodes) in cases {
             let pos = Position::from_fen(fen).unwrap();
             let mut searcher = Searcher::new(&EngineConfig::default(), &[]);
-            let root = searcher.deepen(&pos, depth, &mut |_| {});
+            let root = searcher.iterative_deepening(&pos, depth, &mut |_| {});
             let found_score = root.score;
             let found: Vec<String> = root.lines.iter().map(|l| l[0].to_uci()).collect();
             assert_eq!(
@@ -566,7 +572,7 @@ mod tests {
                 let mut direct = Searcher::new(&EngineConfig::default(), &[]);
                 let (score, moves) = direct.best_moves(&pos, depth);
                 let mut deepening = Searcher::new(&EngineConfig::default(), &[]);
-                let root = deepening.deepen(&pos, depth, &mut |_| {});
+                let root = deepening.iterative_deepening(&pos, depth, &mut |_| {});
                 let deepened: Vec<Move> = root.lines.iter().map(|l| l[0]).collect();
                 assert_eq!((root.score, &deepened), (score, &moves), "{fen} at {depth}");
                 for seed in 1..=5 {
