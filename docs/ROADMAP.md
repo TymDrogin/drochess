@@ -397,6 +397,9 @@ orders captures so that this stays fast.
    least valuable attacker first; then the quiet moves, in generation
    order. Only the order changes, so the scores stay the same (without the
    table exactly; with it, nearly) and fewer positions are searched.
+   **Done 2026-12-16:** `bench` at depth 6 went from 96 M to 16.5 M
+   positions and about 5.0 s to 1.8 s, with the same moves and scores on
+   all 49 bench positions (see `docs/PROGRESS.md`).
 2. **Quiescence search** (Opus; D35). At depth 0, instead of evaluating at
    once: "stand pat" (the side to move may decline to capture, so the
    evaluation is its floor), then every capture and queen promotion, in

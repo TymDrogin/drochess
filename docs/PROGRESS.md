@@ -26,6 +26,7 @@ the code looks like. Notes on each row follow the tables.
 | S1.2: transposition table | 2026-12-16 | 19.0 M (12,461,412 nodes) | 49 M | +33 ± 38 vs `v0.5.0` | 527 KB (437 KB stripped) | 18.6 MB |
 | S1.3: depth 6 | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 45 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.6 MB |
 | S1: search, `v0.6.0` | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 44 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.7 MB |
+| S2.1: MVV-LVA | 2026-12-16 | 8.8 M (16,500,601 nodes, depth 6) | not run | not measured | 537 KB (445 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -48,6 +49,7 @@ the code looks like. Notes on each row follow the tables.
 | S1.2: transposition table | 1 | 2,991 | 2,645 | 141 | 199 (+8 ignored) | 0 | 15 | 5 | 7 | 7.8 s |
 | S1.3: depth 6 | 1 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.4 s |
 | S1: search, `v0.6.0` | 9 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
+| S2.1: MVV-LVA | 0 | 2,991 | 2,716 | 141 | 201 (+8 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
 
 ### Notes
 
@@ -350,6 +352,21 @@ the code looks like. Notes on each row follow the tables.
   (the 16 MB table) and the binary 495 → 527 KB. The PR count is the 8 PRs
   merged since `v0.5.0` (#64–#71) plus this release PR; `unsafe` is
   unchanged at 5.
+- **S2.1: MVV-LVA:** after the table's move, captures are searched first,
+  the most valuable victim first and, among equal victims, the least
+  valuable attacker first; quiet moves follow in generation order. Only the
+  order changes: on the 49 `bench` positions, depth 5 with `Hash 0` gives
+  the same score and best move in all 49, and depth 6 with the table also
+  gives the same in all 49. Next to `dev`: `bench` (depth 6, `Hash` 16)
+  96,431,076 → 16,500,601 nodes (−83 %) and, in single runs, about 5.0 s →
+  1.8 s; with `Hash 0`, 434,468,735 → 26,349,738 nodes and 15.5 s → 2.3 s.
+  Nodes per second (averages of 10 runs) fall, 19.7 M ±7.3 % → 8.8 M ±6.2 %,
+  because each node now also looks up the pieces of its captures, but there
+  are far fewer nodes, so the time is what counts. No match: the same
+  moves are played (all 49 positions agreed even with the table), so the
+  Elo is 0 by construction. Perft is not run, as
+  move generation is unchanged. Pinned node counts in the tests changed
+  (both search tests; the moves and scores did not).
 
 ## How each column is measured
 
