@@ -296,6 +296,14 @@ order D18 sets:
 - Move to Rust edition 2024 (D25).
 - Further search features: killer moves, history heuristic, null-move
   pruning, late-move reductions.
+- Using more than one CPU core (2026-12-16). Today the engine runs on one
+  thread, which on a 20-thread desktop shows as about 5% CPU.
+  - Multi-threaded perft: each first move counted on its own thread.
+    Simple, and on such a desktop it could make `perft 7` many times
+    faster. It changes no counts, only the time.
+  - Multi-threaded search (Lazy SMP: several threads search the same
+    position and share the transposition table). Only after S1 has added
+    that table, and with a `Threads` option (default 1).
 
 ## Open questions
 
