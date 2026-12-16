@@ -18,10 +18,12 @@ rebuilt after every merge into `dev`.
 
 ## Status
 
-Release `v0.5.0` ("faster") searches about **2.5× faster** than `v0.4.0`
-and generates moves about a quarter faster, while playing exactly the same
-moves. It speaks UCI, so it runs in any chess GUI (Cute Chess, Arena) or
-match tool, and it looks 4 half-moves ahead to pick its move.
+Release `v0.6.0` ("deeper") searches **6 half-moves ahead** instead of 4
+and still answers a move in about 0.1 s. It finds its moves with iterative
+deepening and a transposition table, and beat `v0.5.0` by about **+387 Elo**
+(165 wins, 4 losses, 31 draws in 200 games). It speaks UCI, so it runs in
+any chess GUI (Cute Chess, Arena) or match tool. It needs a CPU from about
+2008 or later (POPCNT).
 
 - **Performance** (roadmap M9): magic bitboards for sliding pieces, an
   opt-in PEXT build, and a lazy legality check in the search. What was
@@ -37,16 +39,18 @@ match tool, and it looks 4 half-moves ahead to pick its move.
   test positions (about 40 million positions per second in `perft 6`).
   Slider attacks by magic bitboards, or PEXT in an opt-in build.
 - **UCI**: `uci`, `isready`, `ucinewgame`, `position`, `go`, `stop`, `quit`,
-  `setoption` (options `Seed` and `AlphaBeta`).
-- **Search**: alpha-beta to a fixed depth (`go depth N`, 4 by default),
+  `setoption` (options `Seed`, `AlphaBeta`, `Hash`, `Clear Hash`, `KeepHash`, `RandomTies`).
+- **Search**: alpha-beta to a fixed depth (`go depth N`, 6 by default),
+  reached by iterative deepening with an `info` line and planned line per depth,
   material evaluation, checkmate, stalemate, repetition and the 50-move rule,
-  about 23 million positions per second in `bench`.
+  with a 16 MB transposition table (`Hash`), about 19 million positions per
+  second in `bench` (depth 6).
   See [docs/demos/M6.md](docs/demos/M6.md).
 - **Debug commands**: `d` (show the board), `perft N`, `bench [depth]`,
   `play [white|black]` (a console game). See [docs/demos/M4.md](docs/demos/M4.md)
   and [docs/demos/M5.md](docs/demos/M5.md) for examples.
-- **Not yet**: a transposition table, iterative deepening and time
-  management (the clock is ignored), quiescence search, piece-square tables.
+- **Not yet**: time management (the clock is ignored), quiescence search,
+  capture ordering, piece-square tables.
   These are the next work, the
   [search milestones](docs/ROADMAP.md#search-milestones-s1-s2-) in the
   roadmap. Playing on Lichess is postponed.
@@ -64,7 +68,9 @@ match tool, and it looks 4 half-moves ahead to pick its move.
 A ready-to-run `drochess.exe` is attached to each release after v0.4.0, and
 every build of `dev` offers one under "Artifacts" on its
 [Build run](https://github.com/TymDrogin/drochess/actions/workflows/build.yml?query=branch%3Adev).
-See the [user guide](docs/USER_GUIDE.md#1-downloading-or-building).
+It needs a PC from about 2008 or later (Intel from 2008, AMD from 2007), and
+so does a build of your own on an Intel or AMD PC; see the
+[user guide](docs/USER_GUIDE.md#cpu-requirement).
 
 ### Prerequisites
 

@@ -5,12 +5,13 @@ search, no UCI) to "plays complete legal games in the console and in a GUI",
 and then makes it stronger. The design choices behind it are in
 [DECISIONS.md](DECISIONS.md); the `Dn` references point there.
 
-**Status (2026-12-15):** M0–M7 are done, so the engine counts as done (D1).
+**Status (2026-12-16):** M0–M7 are done, so the engine counts as done (D1).
 Lichess (M8) is postponed (D3). The work now is
 [improving the engine](#improving-the-engine-next):
 [M9: Performance](#m9-performance--release-v050) is done (release
-**v0.5.0**), and the
-[search milestones](#search-milestones-s1-s2-) come next.
+**v0.5.0**), and the [search milestones](#search-milestones-s1-s2-) have
+begun: [S1](#s1-iterative-deepening-and-a-transposition-table--release-v060)
+is done (release **v0.6.0**).
 
 ## How we work
 
@@ -192,7 +193,8 @@ order.
 - **Same search:** items 1–6 must not change what the engine plays. The
   perft counts and `bench`'s node count (43,653,997) stay identical, and
   each pull request shows it.
-- **Limits:** no new dependencies; one build that runs on any x86-64 PC;
+- **Limits:** no new dependencies; one build that runs on any x86-64 PC
+  (changed 2026-12-16: any from about 2008, D33);
   `unsafe` only for magic bitboards and PEXT (D30).
 - **Who:** each item is done in its own session, briefed by the coordinator
   session, which also reviews the pull request before the author merges it.
@@ -255,16 +257,133 @@ double legality check were the costs worth removing; memory allocation was
 not (1.6% of the work), and `Position` must stay within 128 bytes while it
 is copied for every move (D32).
 
+### Next: switch on POPCNT (D33)
+
+Found on 2026-12-16 with a flamegraph of v0.5.0 (`perf` and `inferno`, run
+in the cloud). Where the time goes:
+
+| | `bench` (search) | `perft 6` |
+|---|---|---|
+| Making a move and checking it's legal (`make_move_if_legal`) | 49% | 84% |
+| …of which "is this square attacked?" | 11% | 20% |
+| Generating move lists | 14% | 11% |
+| Evaluation | 14% | – |
+
+Of the 14% in evaluation, 10% is counting bits (`Bitboard::count`), done in
+about 15 steps because the build targets the oldest x86-64 CPUs and has no
+POPCNT instruction. With `-C target-feature=+popcnt`, `bench 4` runs 14%
+fewer instructions (2,098 M → 1,814 M, measured with cachegrind); `perft` is
+unaffected, since it counts no bits. A smaller find: each magic-table
+lookup first checks that the table is filled (`LazyLock`), about 1–2%.
+
+The task: switch POPCNT on for every build (`.cargo/config.toml`, and the
+Windows release workflow, whose `RUSTFLAGS` would override it), measure it
+with `scripts/measure.py`, and update the user guide's CPU requirement.
+Same search: `bench` still visits 43,653,997 nodes.
+**Done 2026-12-16:** POPCNT is on for every x86-64 build
+(`.cargo/config.toml`; the Windows workflow, CI's PEXT job and the PEXT
+build instructions add `+popcnt` to their `RUSTFLAGS`). Next to `dev`,
+averages of 10 runs: `bench` 27.4 M → 29.2 M nodes/s (+6.6 %) with the same
+43,653,997 nodes; `perft 6` unchanged (−0.8 %, noise). `bench 4` runs
+13.6 % fewer instructions (2,098 M → 1,814 M). See `docs/PROGRESS.md`.
+
+### Next: `perft` on the command line
+
+Found on 2026-12-16: `drochess perft 7` on the command line did nothing
+visible. Only `bench` is read from the command line; any other word is
+ignored, and the engine silently waits for UCI commands, which looks as if
+it were still counting.
+
+The task: `drochess perft N` counts like the console's `perft N` and exits,
+as `drochess bench [depth]` does, and an unknown first word prints a short
+usage message and exits with an error instead of waiting. A test for each,
+and the user guide updated.
+**Done 2026-12-16:** `drochess perft N` prints the console's `perft N` for
+the start position and exits; an unknown word, or `perft` without a valid
+depth, prints the usage to standard error and exits with status 2. Tested
+by running the real binary (`tests/command_line.rs`).
+
 ### Search milestones (S1, S2, …)
 
 Search milestones are named S1, S2, … (decided 2026-12-15). Their order and
 scope are planned with the author before the first one starts. The
 candidates:
 
-0. Transposition table (D31, moved here from M9.7) and iterative deepening
-   without a clock (search depth 1, 2, … up to the set depth). They go
-   together: the table keeps each round's best moves, and the next round
-   searches them first.
+#### S1: Iterative deepening and a transposition table → release **v0.6.0**
+
+Planned with the author on 2026-12-16. Iterative deepening searches depth
+1, then 2, … up to the set depth, and tries each round's best move first in
+the next. The transposition table (D31) remembers searched positions: the
+same position reached by another move order, in a later round or on a
+later move is looked up instead of searched again, and its remembered best
+move is searched first. Together they reach the same depth with much less
+work. No clock yet: the depth is still fixed.
+
+- **Who:** each step in its own session, briefed and reviewed by the
+  coordinator session; the author merges.
+- **Docs:** each step adds its plain-language explanation to
+  `docs/ARCHITECTURE.md` and a row to `docs/PROGRESS.md`.
+- **Options** (D34): run-time UCI options, since they are read once per
+  move and cost no speed.
+
+1. **Iterative deepening.** Depth 1, 2, … up to the set depth; at the root,
+   the previous round's best move is searched first. One `info` line per
+   finished depth: `depth`, `score`, `nodes`, `time` and the planned line
+   (`pv`). Success: at the same depth and seed it finds exactly the same
+   scores and the same moves as `v0.5.0` (the random choice among equal
+   moves must pick the same one). It is merged even if `bench` is a little
+   slower, since it repeats the shallow rounds; the time is recorded as
+   measured.
+   **Done 2026-12-16:** same moves and scores as `v0.5.0` (all 49 bench
+   positions at depths 4 and 5, three seeds: 294 of 294 identical, plus a
+   test against a direct search). The shallow rounds cost about 9 % extra,
+   and searching the previous best move first saves about as much: `bench`
+   visits 42,621,456 positions instead of 43,653,997 and takes about the
+   same time (1.54 s → 1.49 s). Strength −7 ± 40 Elo against `v0.5.0`
+   (0 within the margin). See `docs/PROGRESS.md`.
+2. **Transposition table** (D31, D34). 16-byte slots: the rest of the
+   position's Zobrist key (to tell positions that share a slot apart), the
+   best move, the score (mate scores stored relative to the position), the
+   depth searched and the kind of score (exact, at least, at most). A new
+   result always replaces the old one in its slot. A remembered move is
+   checked for legality before it is used. The table lasts for the whole
+   game and is wiped by `ucinewgame`; `bench` wipes it before each of its
+   positions, so its node count stays repeatable. Options: `Hash`, `Clear
+   Hash`, `KeepHash`, `RandomTies` (D34). Measured by `bench` time with the
+   table and without it (`Hash` 0), with the nodes saved, and by a 200-game
+   match against `v0.5.0` at the same depth.
+   **Done 2026-12-16:** `bench` visits 12,461,412 positions instead of
+   42,621,456 and takes 0.60 s instead of 1.50 s (same build, `Hash` 16
+   against 0; nodes per second drop by about a third, time by 60 %); at
+   depth 6, 5.0 s instead of 16.0 s. `Hash` 0 searches exactly as before.
+   The bench positions keep their moves and scores (147 of 147 at depths
+   4–6 with seed 1). Strength +33 ± 38 Elo against `v0.5.0` (0 within the
+   margin). Peak memory 18.6 MB. See `docs/PROGRESS.md`.
+3. **Deeper defaults** (D34): `go` and `bench` both search depth 6 (today
+   4 and 5). Measured on 2026-12-16 before S1: depth 6 takes about 0.4 s a
+   move (21 s for all of `bench`), and S1 makes it cheaper. A match against
+   `v0.5.0` at its depth 4 shows the strength gained. From here on,
+   `bench`'s node count and speed are new reference numbers.
+   **Done 2026-12-16:** both defaults are 6. `bench` visits 96,431,076
+   positions (434,468,735 with `Hash` 0), the new reference, in about 5 s;
+   a move takes about 106 ms on average, against about 2.7 ms for `v0.5.0`
+   at depth 4. Strength: +387 ± 58 Elo against `v0.5.0` at its depth 4 (200
+   games: 165 wins, 4 losses, 31 draws). See `docs/PROGRESS.md`.
+4. **Release v0.6.0**, with notes on the findings as for v0.5.0.
+
+**Released v0.6.0 on 2026-12-16.** Items 1–3 were merged (plus POPCNT, D33,
+and `drochess perft N` before them). Iterative deepening plays the same
+moves as `v0.5.0`; the transposition table cut `bench` at depth 5 from
+42.6 M to 12.5 M positions (−71 %, time −60 %); depth 6 is now the default
+and takes about 0.1 s a move, which scored +387 ± 58 Elo against `v0.5.0`
+(165 wins, 4 losses, 31 draws). Costs: peak memory 2.7 → 18.7 MB, and a CPU
+from about 2008 (D33). Measurements in `docs/PROGRESS.md`. What S1 taught
+us: checking that the moves stay the same (294 of 294, 147 of 147) made
+each search change safe to merge, and the table is what made depth 6
+affordable. `bench` is now depth 6, so its node count and speed start a new
+series.
+
+#### Later search milestones
 
 The search and evaluation features taken out of M6 (2026-12-14), in the
 order D18 sets:
@@ -290,12 +409,27 @@ order D18 sets:
   form that keeps `Position` within 128 bytes, D32, such as 4 bits per
   square with Stockfish's six piece-type and two colour bitboards).
 - A second, faster official build for newer CPUs (x86-64-v3: AVX2 and BMI2,
-  Intel from 2013 and AMD from 2015), next to the one that runs everywhere.
+  Intel from 2013 and AMD from 2015), next to the one that runs on any CPU
+  from about 2008 (D33).
   It would raise the inline-copy limit and allow PEXT in every such build.
 - Tapered (PeSTO-style) evaluation as an `EvalKind` option.
 - Move to Rust edition 2024 (D25).
 - Further search features: killer moves, history heuristic, null-move
   pruning, late-move reductions.
+- Using more than one CPU core (2026-12-16). Today the engine runs on one
+  thread, which on a 20-thread desktop shows as about 5% CPU.
+  - Multi-threaded perft: each first move counted on its own thread.
+    Simple, and on such a desktop it could make `perft 7` many times
+    faster. It changes no counts, only the time.
+  - Multi-threaded search (Lazy SMP: several threads search the same
+    position and share the transposition table). Only after S1 has added
+    that table, and with a `Threads` option (default 1).
+- Smarter transposition-table replacement: keep the deeper result, or two
+  results per slot (one deepest, one newest), as strong engines do (S1
+  starts with "always replace", 2026-12-16).
+- A friendly message instead of a crash ("illegal instruction") when the
+  engine is started on a CPU without POPCNT (D33), like PEXT's start-up
+  check.
 
 ## Open questions
 

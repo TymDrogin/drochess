@@ -17,7 +17,7 @@
 //! | [`position`] | a whole game state: the pieces, side to move, castling rights, en passant square, move counters and Zobrist hash; FEN in and out; [`make_move`](position::Position::make_move) |
 //! | [`movegen`] | every legal move in a position, the check test, and perft |
 //! | [`eval`] | how good a position looks without looking ahead (material) |
-//! | [`search`] | looks ahead a fixed number of moves with alpha-beta to pick a move |
+//! | [`search`] | looks ahead a fixed number of moves with alpha-beta and a transposition table to pick a move |
 //! | [`uci`] | the text protocol: reads commands, runs them, prints answers; also `bench` |
 //! | [`config`] | the settings a GUI can change with `setoption` |
 //!

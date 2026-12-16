@@ -32,8 +32,9 @@ types → position → movegen → eval → search → uci
 | [`uci`](https://tymdrogin.github.io/drochess/drochess/uci/) | The text protocol with GUIs, plus `bench` and the console commands | `run`, `Uci::handle_line` |
 | [`config`](https://tymdrogin.github.io/drochess/drochess/config/) | The settings a GUI can change with `setoption` | `EngineConfig` |
 
-`src/main.rs` is tiny: `drochess bench` runs the speed test, anything else
-starts the UCI loop.
+`src/main.rs` is tiny: `drochess bench` runs the speed test, `drochess perft
+N` counts moves from the start position, no argument starts the UCI loop, and
+anything else prints a usage message and exits with an error.
 
 ### The path of one command
 
@@ -54,11 +55,14 @@ stdin ──► uci::run           reads one line at a time
           Command::Go        search(position, history, depth 4, config, rng)
             │
             ▼
-          search             legal_moves → make_move → … → evaluate
-            │
+          search             depth 1, then 2, 3 and 4 (iterative deepening):
+            │                legal_moves → make_move → … → evaluate
             ▼
-stdout ◄── "info depth 4 score cp -100 nodes 54731 time 3 nps 13870012 pv d7d5"
-           "bestmove d7d5"
+stdout ◄── "info depth 1 score cp 0 nodes 20 time 0 nps 5095541 pv a7a6"
+           "info depth 2 score cp 0 nodes 599 time 0 nps 13245179 pv b7b6 a2a3"
+           "info depth 3 score cp 0 nodes 2693 time 0 nps 19792156 pv a7a6 a2a3 a6a5"
+           "info depth 4 score cp -100 nodes 57424 time 1 nps 30533084 pv g7g5 d2d3 g5g4 d1g4"
+           "bestmove g7g5"
 ```
 
 Parsing is a pure function, separate from executing, so tests can check both
@@ -270,7 +274,7 @@ tables, which also reward good squares, are planned next (see the roadmap).
 ### Search
 
 [`search`](https://tymdrogin.github.io/drochess/drochess/search/fn.search.html)
-looks ahead a fixed number of half-moves (4 by default, D18) and picks the
+looks ahead a fixed number of half-moves (6 by default, D34) and picks the
 move with the best score:
 
 ```text
@@ -301,6 +305,40 @@ root (us to move)            score = best of −(child scores)
   and the moves after a cutoff are never checked. The nodes visited and their
   order are the same as before. The root, perft and UCI move parsing still
   use the full `legal_moves` list.
+- **Iterative deepening.** `search` doesn't go straight to depth 4. It
+  searches 1 half-move deep, then 2, then 3, then 4, each round from
+  scratch, and the answer is the last round's. This sounds wasteful, but
+  each extra half-move multiplies the work many times over, so all the
+  shallower rounds together cost little next to the last one. On the bench
+  positions, depths 1 to 4 together visit 3.7 million positions, against
+  43.7 million for depth 5 alone: about 9 % extra (engines with more
+  pruning often quote 15–20 %). What they
+  buy is a good guess of the best move. Alpha-beta skips the most when the
+  best move is searched first, because that move sets the bar the other
+  moves must beat, and the sooner the bar is high, the sooner they are cut
+  off. So each round searches the previous round's best move first (the
+  rest follow in generation order). In this first step the ordering is used
+  only at the root, and the gain about pays for the extra rounds: `bench`
+  visits slightly fewer positions than before (42,621,456 instead of
+  43,653,997). The bigger reasons come with the transposition table (below),
+  which remembers each round's best move in every position, not only at
+  the root, so the next round searches all of them first; and, later, with
+  a clock: the engine can stop whenever its time runs out and play the last
+  finished round's move, since it has an answer ready after every depth.
+- **Same moves as before.** The order the root tries its moves in can't
+  change the result: every move is searched with the window "one below the
+  best so far" (see *Equal moves*), so each move that ties the best gets its
+  exact score, and the tied moves are listed in move-generation order before
+  the random pick. The score and the move played (with the same `Seed`) are
+  therefore exactly those of a single search to the same depth, which a test
+  checks.
+- **The principal variation.** After each round, `go` prints an `info` line
+  with the depth, the score, the positions visited and the time so far, and
+  the *principal variation* (`pv`): the line the engine expects both sides
+  to play. It is collected during the search in a "triangular" table: each
+  level of the tree keeps its best line so far, and when a move becomes the
+  best at some level, its line is that move followed by the best line found
+  one level below. The last `info` line starts with the move played.
 - **Mate.** A side with no legal moves is checkmated (score
   `−(32000 − distance)`, so a faster mate scores higher) or stalemated (0).
 - **Draws (D20).** A position that repeats an earlier one, in the game
@@ -308,15 +346,115 @@ root (us to move)            score = best of −(child scores)
   rule. Counting the first repeat as a draw is what Stockfish does inside its
   search: if repeating is good once, it stays good.
 
+### The transposition table
+
+The same position turns up again and again in a search. 1. e4 e5 2. Nf3
+and 1. Nf3 e5 2. e4 reach the same board by different move orders (a
+*transposition*); each round of iterative deepening searches the positions
+of the round before; and the next move of the game searches much of what
+this move's search saw two half-moves deeper. The
+[transposition table](https://tymdrogin.github.io/drochess/drochess/search/tt/index.html)
+(D31, `src/search/tt.rs`) remembers what the search learned about each
+position, so it doesn't have to work it out again.
+
+**The slots.** The table is one big array of slots, 16 bytes each, so the
+default 16 MB holds about a million. A position's Zobrist key (section 2)
+picks its slot, so a lookup is a single array access however full the
+table is. Each slot holds:
+
+| Field | Why |
+|---|---|
+| `key` | The whole 64-bit key. Millions of positions share each slot, so the probe compares the key to check that the slot holds *this* position, not another. |
+| `best_move` | The best move found, searched first when the position comes up again. |
+| `score` | The score found, for the side to move. |
+| `depth` | How many half-moves deep the position was searched. A result is only trusted for a search at most this deep: a 2-half-move look says little to a search that wants 5. |
+| `bound` | Whether `score` is exact or only a bound (below). |
+
+When two positions want the same slot, the newer one takes it ("always
+replace", D31): it is the one most likely to be needed again soon. A slot
+with depth 0 is empty, since leaves (depth 0) are never stored. The slot is
+chosen by multiplying the key by the number of slots and keeping the top 64
+bits of the 128-bit product, which spreads the keys evenly over any number
+of slots, so `Hash` can be any number of megabytes, not only a power of two.
+
+**How the search uses it.** In `negamax`, after the repetition and 50-move
+checks and before searching any move, the position is looked up. If the
+slot holds it and its depth is at least the depth still to search, the
+stored score may answer at once, depending on its kind:
+
+- **Exact:** the score is the position's value, so it is returned.
+- **Lower bound ("at least"):** the position was cut off last time (a move
+  reached `beta`), so it is worth at least the score. If that already
+  reaches this node's `beta`, it is a cutoff again, without searching.
+- **Upper bound ("at most"):** no move beat `alpha` last time, so it is
+  worth at most the score. If that is no more than this node's `alpha`,
+  the side to move has something at least as good elsewhere.
+
+For example, searching with `alpha` = 0 and `beta` = 50: a stored "at least
+80" answers 80, and a stored "at most −20" answers −20, while "at least 10"
+or "at most 30" don't decide anything, so the position is searched. Either
+way, the stored best move (if any) is searched first. After the moves, the
+result is stored: "at least" if it reached `beta`, "at most" if it never
+beat the `alpha` the node started with, otherwise exact, with the move
+that scored it ("at most" stores no move: every move was only "no better
+than `alpha`", so none is known to be best). With `AlphaBeta` off nothing is
+ever cut off, so every stored score is exact.
+
+The stored best move is only searched if it is in the position's own list of
+moves. Two different positions with the same 64-bit key are possible, though
+very unlikely; this check makes sure a move from the wrong position is never
+played. The root itself is never answered from the table, since it must
+find every equally best move; it only uses the table's move as its first
+move in the first round.
+
+**Mate scores** count half-moves from the root (`32000 − distance`), but the
+same position can sit at different distances from the root. So a mate is
+stored counted from the position itself and converted back when it is read:
+a mate found 3 half-moves from the root at a position 2 half-moves down is
+stored as "mate in 1 from here", and read at a position 4 half-moves down
+as "mate 5 half-moves from the root".
+
+**Where the savings come from.** `bench` visits 12.5 million positions
+instead of 42.6 million and takes 0.6 s instead of 1.5 s. Most of the
+gain comes from searching the best move first in *every* position, not
+only at the root: alpha-beta cuts off most when the first move is the
+best, and each round of iterative deepening leaves the best move of the
+round before in the table. Exact hits on transpositions and bound cutoffs
+add to it. Each position now costs more (a lookup and a store, and the
+memory they touch), so nodes per second drop by about a third; the time
+for the same depth is what counts (D31).
+
+**What it gives up.** A position's key doesn't include how it was reached,
+so a score that came from a repetition draw in one line can be reused in
+another line where the position doesn't repeat (the *repetition caveat*,
+shared by every engine with a table), and the 50-move counter isn't part of
+the key either. A stored result can also be deeper than the search asked
+for. Results can therefore differ a little from a search without the table.
+On the 49 bench positions at depths 4, 5 and 6 the scores are all the same,
+and so are the moves with seed 1; with seed 3, one position at depth 5
+plays a different one of its equally good moves, because the table changed
+which moves tied for best.
+A table cutoff also leaves that position's part of the principal variation
+empty, so the `pv` in an `info` line can be shorter than the depth.
+
+**Lifetime.** The UCI engine owns the table, so it lasts from one `go` to
+the next for the whole game. `ucinewgame` and the `Clear Hash` button wipe
+it, `setoption name Hash value N` replaces it with an empty one of N MB, and
+with `KeepHash` off it is wiped before every move. `bench` has a table of
+its own, of `Hash` MB, and wipes it before each of its 49 positions, so its
+node count is the same every run. `Hash` 0 means no table at all: the search
+is then exactly the one without it.
+
 ### What it doesn't do yet
 
 The search stops at a fixed depth and scores the leaf as it stands, even in
-the middle of an exchange. In the example in section 1, after `e2e4` it plays
-`d7d5` and reports −100: at depth 4 it may see a pawn lost without seeing it
-won back one move later. This is the *horizon effect*. Quiescence search (keep
+the middle of an exchange. In the example in section 1, after `e2e4` it reports −100 at
+depth 4: White moves last in a 4-half-move line, so every Black move seems
+to lose something to a capture on the fourth half-move whose answer lies
+beyond the horizon (its planned line `g7g5 d2d3 g5g4 d1g4` ends with the
+queen taking a pawn). This is the *horizon effect*. Quiescence search (keep
 searching captures at the leaves), move ordering (MVV-LVA), piece-square
-tables, iterative deepening and time management are planned next (see the
-roadmap).
+tables and time management are planned next (see the roadmap).
 
 ### Measuring
 

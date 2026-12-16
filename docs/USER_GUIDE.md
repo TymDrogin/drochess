@@ -15,7 +15,8 @@ inside, see [ARCHITECTURE.md](ARCHITECTURE.md); for the code, the
 
 ### Download for Windows
 
-No Rust needed: GitHub builds a ready-to-run `drochess.exe` for you.
+No Rust needed: GitHub builds a ready-to-run `drochess.exe` for you. It needs
+a 64-bit PC from about 2008 or later (see [CPU requirement](#cpu-requirement)).
 
 - **A release:** open the [Releases](https://github.com/TymDrogin/drochess/releases)
   page and download `drochess.exe` from the release's files (releases after v0.4.0).
@@ -51,6 +52,19 @@ The engine is now at `target/release/drochess` (`drochess.exe` on Windows).
 Always use the `--release` build to play: the debug build is many times
 slower, because it skips optimisation and runs extra self-checks.
 
+### CPU requirement
+
+On x86-64 PCs (Intel and AMD), every build, yours and the downloadable
+`drochess.exe`, needs a CPU with the POPCNT instruction, which counts the
+pieces on a bitboard in one step: Intel from 2008 (Nehalem, the first Core i7)
+and AMD from 2007 (K10, the first Phenom) or later, so nearly any PC still in
+use (decision D33). On an older CPU the program crashes with an "illegal
+instruction" error. The setting is in `.cargo/config.toml`; other
+processors, such as ARM Macs, are not affected.
+
+If you set the `RUSTFLAGS` environment variable yourself, it replaces that
+setting, so add `+popcnt` to it, as in the PEXT command below.
+
 Other useful commands:
 
 | Command | What it does |
@@ -59,23 +73,26 @@ Other useful commands:
 | `cargo test -- --ignored` | Also runs the slow, deep perft tests |
 | `cargo doc --open` | Builds the API docs and opens them in a browser |
 | `cargo run --release -- bench` | Runs the speed test and exits |
+| `cargo run --release -- perft 5` | Counts moves from the start position and exits |
 
 ### Building with PEXT
 
 The standard build looks up bishop, rook and queen moves with "magic
-bitboards", which work on any 64-bit PC. There is an optional build that uses
+bitboards", which work on any PC that runs Drochess. There is an optional build that uses
 the `pext` instruction instead, which CPUs from about 2013 on have (Intel
 Haswell and later, AMD Excavator and later; on AMD before Zen 3 it is slow).
 It plays exactly the same moves; it is there to compare speed. Build it with
 the `pext` feature and BMI2 switched on for the whole program:
 
 ```sh
-RUSTFLAGS="-C target-feature=+bmi2" cargo build --release --features pext
+RUSTFLAGS="-C target-feature=+bmi2,+popcnt" cargo build --release --features pext
 ```
 
-(In Windows PowerShell: `$env:RUSTFLAGS="-C target-feature=+bmi2"` first,
-then the `cargo build` line.) `-C target-cpu=native` instead of
-`-C target-feature=+bmi2` works too, but then the binary only runs on CPUs
+(In Windows PowerShell: `$env:RUSTFLAGS="-C target-feature=+bmi2,+popcnt"`
+first, then the `cargo build` line.) `+popcnt` is there because `RUSTFLAGS`
+replaces the POPCNT setting of `.cargo/config.toml` (every CPU with BMI2 has
+POPCNT). `-C target-cpu=native` instead of
+`-C target-feature=+bmi2,+popcnt` works too, but then the binary only runs on CPUs
 like yours. Without either flag the build stops with an error that says so.
 A PEXT build started on a CPU without BMI2 prints a message and exits. To run
 its tests, set `RUSTDOCFLAGS` to the same value as well, since the code
@@ -91,13 +108,30 @@ or run the binary directly. Drochess prints nothing and waits for commands,
 one per line, as UCI engines do. Type `uci` to check it's alive, and `quit`
 to leave. Unknown lines are ignored, as the UCI protocol requires.
 
+On the command line, the engine also takes one of two words and exits when
+it is done:
+
+| Command line | What it does |
+|---|---|
+| `drochess` | Waits for commands, as described here |
+| `drochess bench [depth]` | Runs the speed test ([`bench`](#bench-depth-speed-test)) and exits |
+| `drochess perft <depth>` | Counts moves from the start position ([`perft`](#perft-n-or-go-perft-n-count-moves)) and exits |
+
+Anything else, or `perft` without a valid depth, prints a short usage message
+and exits with an error instead of waiting for commands.
+
 A quick look:
 
 ```text
 position startpos moves e2e4
 go
-info depth 4 score cp -100 nodes 54731 time 3 nps 13870012 pv d7d5
-bestmove d7d5
+info depth 1 score cp 0 nodes 20 time 0 nps 2418964 pv a7a6
+info depth 2 score cp 0 nodes 599 time 0 nps 3237680 pv b7b6 a2a3
+info depth 3 score cp 0 nodes 2339 time 1 nps 1231476 pv a7a6 a2a3 a6a5
+info depth 4 score cp -100 nodes 51077 time 7 nps 6583904 pv a7a6 b2b4 a6a5 b4a5
+info depth 5 score cp 100 nodes 377137 time 29 nps 12887009 pv b7b6 f1c4 c8b7 a2a3 b7e4
+info depth 6 score cp -100 nodes 1516372 time 75 nps 20087663 pv d7d6 f1c4 a7a6 a2a3 a6a5 c4f7
+bestmove d7d6
 ```
 
 To play a game against it in the terminal, type `play` (see
@@ -118,8 +152,8 @@ from [section 6](#6-options) and lets you play against the engine or run
 engine matches.
 
 **Time controls:** Drochess doesn't manage its clock yet. Whatever time
-control the GUI sets, it searches 4 half-moves deep and answers, which takes
-at most about 50 ms per move. Time management is planned next (see the
+control the GUI sets, it searches 6 half-moves deep and answers, which takes
+about 0.1 s per move on average (release build). Time management is planned next (see the
 [roadmap](ROADMAP.md#improving-the-engine-next)).
 
 ## 4. UCI commands
@@ -134,24 +168,26 @@ These are the standard commands a GUI sends. Drochess supports:
 | `position startpos [moves …]` | Sets the starting position, then plays the moves, written like `e2e4`, `e1g1` (castling) or `e7e8q` (promotion) |
 | `position fen <fen> [moves …]` | The same, from a FEN string |
 | `setoption name <name> value <value>` | Changes an option (section 6) |
-| `go [depth N]` | Searches `N` half-moves deep (4 if left out) and prints `bestmove`. Clock arguments such as `wtime` are accepted and ignored |
+| `go [depth N]` | Searches `N` half-moves deep (6 if left out) and prints `bestmove`. Clock arguments such as `wtime` are accepted and ignored |
 | `stop` | Accepted; does nothing yet, since a search is short and can't be interrupted |
 | `quit` | Exits |
 
-Before `bestmove`, Drochess prints one `info` line:
+It searches 1 half-move deep, then 2, and so on up to `N` (iterative
+deepening), and prints one `info` line after each depth, then `bestmove`:
 
 ```text
-info depth 4 score cp -100 nodes 54731 time 3 nps 13870012 pv d7d5
+info depth 5 score cp 100 nodes 377137 time 29 nps 12887009 pv b7b6 f1c4 c8b7 a2a3 b7e4
+info depth 6 score cp -100 nodes 1516372 time 75 nps 20087663 pv d7d6 f1c4 a7a6 a2a3 a6a5 c4f7
 ```
 
 | Field | Meaning |
 |---|---|
 | `depth` | Half-moves searched |
 | `score cp` | Evaluation in centipawns (100 = one pawn) for the side to move; `score mate N` means mate in N moves (negative: being mated) |
-| `nodes` | Positions visited |
-| `time` | Milliseconds taken |
+| `nodes` | Positions visited since `go`, all depths so far together |
+| `time` | Milliseconds since `go` |
 | `nps` | Nodes per second |
-| `pv` | The move it chose |
+| `pv` | The line it expects both sides to play, starting with its move; in the last line, the move it plays |
 
 Problems are reported as `info string …` lines, such as
 `info string Illegal move: e2e5` or `info string No such option: Hash`. An
@@ -207,21 +243,29 @@ Nodes searched: 197281
 Time: 6 ms (32880166 nodes per second)
 ```
 
+`drochess perft N` on the command line prints the same for the start
+position and exits. Depth 6 takes a few seconds; each extra half-move takes
+about 30 times longer (depth 7 counts 3,195,901,860 positions).
+
 ### `bench [depth]`: speed test
 
-Searches 49 standard test positions (Stockfish's list) at depth 5, or the
+Searches 49 standard test positions (Stockfish's list) at depth 6, or the
 depth given, and prints:
 
 ```text
 ===========================
-Total time (ms) : 409
-Nodes searched  : 3388479
-Nodes/second    : 8282275
+Total time (ms) : 4628
+Nodes searched  : 96431076
+Nodes/second    : 20832279
 ```
 
 The node count is the same on every computer, so it shows whether a change
-altered the search; nodes per second measures speed. `drochess bench [depth]`
-on the command line does the same and exits.
+altered the search; the time measures speed. `drochess bench [depth]`
+on the command line does the same and exits. The console's `bench` uses the
+current options, so `setoption name Hash value 0` then `bench` shows the
+search without the transposition table (434,468,735 nodes). `bench` uses a
+table of its own and empties it before each position, so the count doesn't
+depend on what was searched before.
 
 ### `play [white|black]`: play in the terminal
 
@@ -253,10 +297,18 @@ engine's settings.
 |---|---|---|---|
 | `Seed` | number, 0 to 2147483647 | 0 | When several moves are equally good, Drochess picks one at random, so games vary. A seed other than 0 makes those choices repeatable: the same seed and moves give the same game. 0 means a new random seed each run. |
 | `AlphaBeta` | true/false | true | Alpha-beta pruning in the search. Off gives the same moves and scores but visits many more positions; it is there to compare the two. |
+| `Hash` | number, 0 to 1024 | 16 | The size of the transposition table in megabytes: the engine's memory of positions it has already searched, so it doesn't search them again. Bigger remembers more; 0 turns the table off (the search is then exactly as without one). Changing it empties the table. |
+| `Clear Hash` | button | – | Empties the transposition table now. `ucinewgame` (a new game in a GUI) does the same. |
+| `KeepHash` | true/false | true | Whether the table is kept from one move to the next. On, what the engine learned while thinking about one move helps with the next. Off, it is emptied before every move, so each move is thought about from scratch. |
+| `RandomTies` | true/false | true | What to play when several moves are equally good. On: one of them at random (see `Seed`), so games vary. Off: always the first of them in the engine's own move order, so the same position always gets the same move. |
 
 Example:
 
 ```text
 setoption name Seed value 7
 setoption name AlphaBeta value false
+setoption name Hash value 64
+setoption name Clear Hash
 ```
+
+`Clear Hash` is a button, so it has no `value`.

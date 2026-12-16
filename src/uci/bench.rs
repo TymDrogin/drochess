@@ -6,6 +6,10 @@
 //! Each position is searched to a fixed depth, so the total node count is a
 //! fingerprint of search behaviour: it changes only when the search does.
 //! (Until M6.1 the positions were counted with perft instead.)
+//!
+//! `bench` has its own transposition table, of the size the `Hash` option
+//! sets, and empties it before each position, so each position's count is
+//! the same whatever ran before it.
 
 use std::io::{self, Write};
 use std::time::{Duration, Instant};
@@ -13,10 +17,12 @@ use std::time::{Duration, Instant};
 use super::{set_up, StartingPosition};
 use crate::config::EngineConfig;
 use crate::search::search;
+use crate::search::tt::TranspositionTable;
 
-/// The depth `bench` uses when none is given. It keeps a release-build run
-/// to a few seconds.
-pub const DEFAULT_BENCH_DEPTH: u8 = 5;
+/// The depth `bench` uses when none is given: 6 half-moves, the same as the
+/// default depth of `go` (D34). With the default table a release-build run
+/// takes a few seconds, and its node count is the reference number.
+pub const DEFAULT_BENCH_DEPTH: u8 = 6;
 
 /// The seed for picking among equally good moves. The choice doesn't change
 /// the node count, but a fixed seed keeps `bench` fully repeatable.
@@ -105,10 +111,14 @@ impl BenchResult {
 pub fn bench(depth: u8, config: &EngineConfig, out: &mut impl Write) -> io::Result<BenchResult> {
     let mut nodes = 0;
     let mut rng = fastrand::Rng::with_seed(BENCH_SEED);
+    let mut table = TranspositionTable::new(config.hash_megabytes);
     let start = Instant::now();
     for (i, line) in POSITIONS.iter().enumerate() {
         let (position, history) = parse_bench_line(line);
-        let count = search(&position, &history, depth, config, &mut rng).nodes;
+        if let Some(table) = table.as_mut() {
+            table.clear(); // Each position from scratch, so counts repeat.
+        }
+        let count = search(&position, &history, depth, config, table.as_mut(), &mut rng).nodes;
         nodes += count;
         writeln!(
             out,
@@ -174,4 +184,47 @@ mod tests {
     }
 
     const EXPECTED_DEPTH_1_NODES: u64 = 1_380;
+
+    /// Runs `bench` at `depth` with the given `Hash` and returns its nodes.
+    fn bench_nodes(depth: u8, hash_megabytes: usize) -> u64 {
+        let config = EngineConfig {
+            hash_megabytes,
+            ..EngineConfig::default()
+        };
+        bench(depth, &config, &mut Vec::new()).unwrap().nodes
+    }
+
+    #[test]
+    fn the_table_changes_nothing_at_depth_two() {
+        // At depth 2 the table can't help: only the positions one half-move
+        // below the root are stored (the leaves below them aren't), and no
+        // two root moves lead to the same position.
+        assert_eq!(bench_nodes(2, 16), bench_nodes(2, 0));
+    }
+
+    #[test]
+    fn bench_and_go_default_to_depth_6() {
+        // D34: both default to 6 half-moves, so the reference node count
+        // below is the one `drochess bench` prints.
+        assert_eq!(DEFAULT_BENCH_DEPTH, 6);
+        assert_eq!(crate::uci::DEFAULT_GO_DEPTH, 6);
+    }
+
+    #[test]
+    #[ignore] // A few seconds in a release build: cargo test --release -- --ignored
+    fn without_a_table_the_count_is_that_of_iterative_deepening() {
+        // `Hash` 0 searches exactly as before the table (S1.1).
+        assert_eq!(bench_nodes(5, 0), 42_621_456);
+        assert_eq!(bench_nodes(DEFAULT_BENCH_DEPTH, 0), 434_468_735);
+    }
+
+    #[test]
+    #[ignore] // A few seconds in a release build: cargo test --release -- --ignored
+    fn with_the_default_table_the_count_is_fixed() {
+        // Clearing the table before each position makes the count repeat.
+        // The depth 6 count is the reference number for `drochess bench`.
+        assert_eq!(bench_nodes(5, 16), 12_461_412);
+        assert_eq!(bench_nodes(DEFAULT_BENCH_DEPTH, 16), 96_431_076);
+        assert_eq!(bench_nodes(DEFAULT_BENCH_DEPTH, 16), 96_431_076);
+    }
 }

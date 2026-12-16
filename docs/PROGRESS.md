@@ -21,6 +21,11 @@ the code looks like. Notes on each row follow the tables.
 | M9.2: PEXT (opt-in) | 2026-12-15 | 13.5 M (43,653,997 nodes) | 48 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
 | M9.4: lazy legality check | 2026-12-15 | 27.2 M (43,653,997 nodes) | 46 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
 | M9: performance, `v0.5.0` | 2026-12-15 | 22.9 M (43,653,997 nodes) | 41 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
+| POPCNT (D33) | 2026-12-16 | 29.2 M (43,653,997 nodes) | 47 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
+| S1.1: iterative deepening | 2026-12-16 | 28.7 M (42,621,456 nodes) | 46 M | −7 ± 40 vs `v0.5.0` | 520 KB (431 KB stripped) | 2.7 MB |
+| S1.2: transposition table | 2026-12-16 | 19.0 M (12,461,412 nodes) | 49 M | +33 ± 38 vs `v0.5.0` | 527 KB (437 KB stripped) | 18.6 MB |
+| S1.3: depth 6 | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 45 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.6 MB |
+| S1: search, `v0.6.0` | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 44 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -38,6 +43,11 @@ the code looks like. Notes on each row follow the tables.
 | M9.2: PEXT (opt-in) | 1 | 2,812 | 1,827 | 136 | 164 (+6 ignored) | 0 | 15 | 5 | 7 | 6.9 s |
 | M9.4: lazy legality check | 1 | 2,818 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 7.0 s |
 | M9: performance, `v0.5.0` | 11 | 2,813 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 8.3 s |
+| POPCNT (D33) | 1 | 2,813 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 7.0 s |
+| S1.1: iterative deepening | 1 | 2,833 | 2,211 | 137 | 175 (+6 ignored) | 0 | 15 | 5 | 7 | 6.8 s |
+| S1.2: transposition table | 1 | 2,991 | 2,645 | 141 | 199 (+8 ignored) | 0 | 15 | 5 | 7 | 7.8 s |
+| S1.3: depth 6 | 1 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.4 s |
+| S1: search, `v0.6.0` | 9 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
 
 ### Notes
 
@@ -230,6 +240,116 @@ the code looks like. Notes on each row follow the tables.
   code (D30). The PR count is the 10 PRs merged since `v0.4.0` (#50–#55,
   #57–#59, #61; #56 and #60 were closed) plus this release PR, docs and
   the Windows build included.
+- **POPCNT (D33):** every x86-64 build now uses the POPCNT instruction
+  (`.cargo/config.toml`), so `Bitboard::count`, which the material
+  evaluation calls for every piece type, is one instruction instead of
+  about 15. Official builds therefore need a CPU from about 2008 or later
+  (Intel from 2008, AMD from 2007). No engine code changed. The search is
+  unchanged (43,653,997 bench nodes, same perft counts), so no match was
+  played. Next to `dev` on the same machine, averages of 10 runs: `bench`
+  27.4 M (±2.2 %) → 29.2 M (±3.1 %) nodes/s, +6.6 %; `perft 6` 47.3 M
+  (±6.1 %) → 46.9 M (±7.8 %), −0.8 %, unchanged within noise, as expected,
+  since perft counts no bits. Instructions counted with Valgrind
+  (cachegrind), which cloud noise doesn't affect: `bench 4` 2,098,028,739 →
+  1,813,739,353 (−13.6 %); `perft 5` 1,632,401,466 → 1,632,401,334 (the
+  same). The time gain is smaller than the instruction saving, probably
+  because the software bit count's simple instructions run several at once.
+  The release binary has
+  12 `popcnt` instructions (0 before). Size and memory are unchanged.
+- **S1.1: iterative deepening:** the search goes 1, 2, … half-moves deep up
+  to the depth asked for, trying the previous round's best move first at
+  the root, and `go` prints an `info` line per depth with the principal
+  variation. The moves and scores are the same as before: for all 49 bench
+  positions at depths 4 and 5, with seeds 1, 42 and 12345, `dev` and this
+  build sent the same `bestmove` and final score (294 of 294), and a test
+  compares iterative deepening with one direct search on ten positions,
+  depths 1 to 4, five seeds each. The extra rounds cost about 9 % more
+  positions (depths 1–4 of `bench` visit 3.7 M positions, depth 5 alone
+  43.7 M), but searching the previous best move first saves about as much,
+  so `bench` now visits 42,621,456 positions, 2.4 % fewer. Next to `dev`,
+  averages of 10 runs: `bench` 28.3 M (±9.3 %) → 28.7 M (±4.3 %) nodes/s
+  (+1.3 %; a first run gave +4.1 %), that is 1.54 s → 1.49 s for the whole
+  `bench`; `perft 6` 47.1 M → 45.7 M (−3.0 %, noise: move generation is
+  untouched, perft counts unchanged). Strength −7 ± 40 Elo against
+  `v0.5.0` (200 games: 64 wins, 68 losses, 68 draws), 0 within the margin,
+  as expected for the same moves; the games still differ because ties are
+  picked at random with a fresh seed. The binary grew by 14 KB
+  (506.6 → 520.7 KB next to `dev` on this machine), from writing the
+  principal variation. The test-code jump since the POPCNT row includes
+  the command-line tests merged without a row of their own.
+- **S1.2: transposition table:** a 16 MB table (`Hash`, D31) remembers each
+  searched position's score, depth, kind of score and best move; the search
+  returns a remembered score when it is deep enough and decides the
+  question, and otherwise searches the remembered move first. New options
+  `Hash`, `Clear Hash`, `KeepHash` and `RandomTies` (D34). **Nodes per
+  second fall by about a third, but time is what counts** (D31): each
+  position costs more (a lookup, a store, and memory that isn't in the
+  cache), and far fewer positions are needed. Same build, `bench` (depth 5)
+  with `Hash` 16 against `Hash` 0, averages of 10 runs taking turns:
+  12,461,412 positions in 0.60 s against 42,621,456 in 1.50 s (−71 %
+  positions, −60 % time, 2.5 times as fast). About 60 ms of the 0.60 s is
+  `bench` emptying the 16 MB table before each of its 49 positions (a game
+  empties it only at `ucinewgame`). At depth 6 (step 3's default), 4 runs
+  each: 96,431,076 positions in 5.0 s against 434,468,735 in 16.0 s (3.2
+  times as fast). `Hash` 0 gives exactly S1.1's 42,621,456. Next to `dev`
+  with `scripts/measure.py --old origin/dev`: `bench` 27.5 M (±8.8 %) → 19.0
+  M (±6.8 %) nodes/s, that is 1.55 s → 0.66 s for the whole `bench`; `perft
+  6` 46.8 M → 48.7 M (+4.0 %, noise: move generation is untouched). Peak
+  memory 2.7 → 18.6 MB, the 16 MB table. Results: for the 49 bench
+  positions with seed 1, `Hash` 16 and `Hash` 0 send the same `bestmove` and
+  score at depths 4, 5 and 6 (147 of 147); with seed 2 also 49 of 49 at
+  depth 5, and with seed 3 48 of 49: in `7k/3p2pp/4q3/8/4Q3/5Kp1/P6b/8 w`
+  both score −630, but the table plays Qf4 instead of Qd4, because a stored
+  result changed which moves tie for best. Strength +33 ± 38 Elo against
+  `v0.5.0` (200 games: 77 wins, 58 losses, 65 draws), 0 within the margin;
+  at the same depth few moves change, though deeper results kept from the
+  previous move may help a little.
+
+- **S1.3: depth 6:** `go` and `bench` both search 6 half-moves by default
+  (D34), where it was 4 and 5; the code change is two constants. **`bench`
+  now runs at depth 6, so its node count is the new reference: 96,431,076
+  positions** (with the default 16 MB table; 434,468,735 with `Hash` 0), in
+  4.6–5.3 s on this machine. Ignored tests pin both numbers. Speed is
+  therefore not comparable with the rows above: next to `dev`
+  (`measure.py --old origin/dev`), the old build ran depth 5 and the new one
+  depth 6, 18.9 M (±11.7 %) → 18.6 M (±9.2 %) nodes/s, about the same, with
+  a different node count; `perft 6` 45.5 M → 45.0 M, unchanged. Time per
+  move, `bench` total time divided by its 49 positions, release build, 5
+  runs: **about 106 ms at depth 6** (5.2 s in all), against **about 2.7 ms
+  for `v0.5.0` at its default depth 4** (131 ms in all, 3,388,479 positions).
+  `cargo test` (debug, build already done) took 4.1 to 4.5 s after and 5.2
+  to 5.6 s before (two runs each): no slower, since no test searched at the
+  default depth except trivial positions; the new default-depth test only
+  checks the two constants. Strength: **+387 ± 58 Elo** for this build at its default depth 6
+  against `v0.5.0` at its default depth 4 (200 games at 10 s + 0.1 s from the
+  usual book, played by the coordinator session on commit 08c0ed5: 165 wins,
+  4 losses, 31 draws, 180.5 of 200 points, 90.25 %). All 200 games ended
+  normally, with no loss on time: the engine ignores the clock, and depth 6
+  took about 0.1 s a move. `scripts/match.py` needed no change, since
+  fastchess gives both engines only a clock and each answers with its own
+  default depth.
+- **S1: search, `v0.6.0`:** the milestone as a whole, measured next to
+  `v0.5.0` on the same machine (`measure.py --old v0.5.0`, averages of 10
+  runs). `bench` is now depth 6 and `v0.5.0`'s is depth 5, so **nodes per
+  second compare only roughly**: 25.2 M (±11.1 %) → 18.6 M (±9.3 %), with
+  43,653,997 positions before and 96,431,076 now. The whole `bench` takes
+  about 1.7 s for `v0.5.0` (43.65 M / 25.2 M) and 4.7–5.4 s now (three
+  timed runs 4.7, 4.7, 4.8 s; the run that printed 5,388 ms was another).
+  `perft 6` 45.3 M (±10.9 %) → 43.9 M (±14.5 %), −2.9 %: noise, move
+  generation is unchanged. Strength: the S1.3 match is this same engine
+  code, so its **+387 ± 58 Elo** against `v0.5.0` (depth 6 against its
+  depth 4; 200 games: 165 wins, 4 losses, 31 draws, no loss on time) is
+  this row's figure; fastchess isn't installed in the session that built
+  the release, so the match was not played again. What S1 did, from the rows
+  above: iterative deepening plays the same moves as `v0.5.0` (294 of 294),
+  its ~9 % extra rounds repaid by searching the previous best move first;
+  the transposition table cut `bench` at depth 5 from 42.6 M to 12.5 M
+  positions (−71 %) and the time by 60 % (depth 6: 434 M → 96 M positions,
+  16 s → 5 s); depth 6 costs about 0.1 s a move; POPCNT (before S1) gave
+  +6.6 % `bench` for −13.6 % instructions. Peak memory grew 2.7 → 18.7 MB
+  (the 16 MB table) and the binary 495 → 527 KB. The PR count is the 8 PRs
+  merged since `v0.5.0` (#64–#71) plus this release PR; `unsafe` is
+  unchanged at 5.
 
 ## How each column is measured
 

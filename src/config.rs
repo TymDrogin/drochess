@@ -5,6 +5,12 @@
 /// and many GUIs store them as 32-bit signed numbers.
 pub const MAX_SEED: u64 = i32::MAX as u64;
 
+/// The largest transposition table a GUI can ask for, in megabytes.
+pub const MAX_HASH_MEGABYTES: usize = 1024;
+
+/// The transposition table's size when no `setoption` changes it, in megabytes.
+pub const DEFAULT_HASH_MEGABYTES: usize = 16;
+
 /// Every setting the engine reads. `Default` is the configuration a GUI
 /// gets before it sends any `setoption`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +23,18 @@ pub struct EngineConfig {
     /// gives plain negamax: the same moves and scores, many more nodes.
     /// It exists to measure what pruning is worth.
     pub alpha_beta: bool,
+    /// The transposition table's size in megabytes (`Hash`, D31): 16 by
+    /// default, up to [`MAX_HASH_MEGABYTES`]. 0 means no table at all.
+    pub hash_megabytes: usize,
+    /// Whether the transposition table is kept from one move to the next
+    /// (`KeepHash`, D34; on by default). Off wipes it before every `go`, so
+    /// each move is searched as if it were the first.
+    pub keep_hash: bool,
+    /// What the engine plays when several moves share the best score
+    /// (`RandomTies`, D34). On (the default): one of them at random, which
+    /// `Seed` can make repeatable. Off: the first of them in move-generation
+    /// order, with no random choice.
+    pub random_ties: bool,
 }
 
 impl Default for EngineConfig {
@@ -24,6 +42,9 @@ impl Default for EngineConfig {
         Self {
             seed: 0,
             alpha_beta: true,
+            hash_megabytes: DEFAULT_HASH_MEGABYTES,
+            keep_hash: true,
+            random_ties: true,
         }
     }
 }
@@ -48,12 +69,22 @@ impl EngineConfig {
         vec![
             format!("option name Seed type spin default 0 min 0 max {MAX_SEED}"),
             "option name AlphaBeta type check default true".to_string(),
+            format!(
+                "option name Hash type spin default {DEFAULT_HASH_MEGABYTES} min 0 max {MAX_HASH_MEGABYTES}"
+            ),
+            "option name Clear Hash type button".to_string(),
+            "option name KeepHash type check default true".to_string(),
+            "option name RandomTies type check default true".to_string(),
         ]
     }
 
     /// Sets the option `name` to `value`, as sent by
     /// `setoption name <name> [value <value>]`. UCI option names are
     /// case-insensitive.
+    ///
+    /// `Clear Hash` is a button: it has no value and changes no setting, so
+    /// it is only accepted here. Wiping the table is up to its owner
+    /// ([`crate::uci::Uci`]), as is making a new table after `Hash` changes.
     pub fn set_option(&mut self, name: &str, value: Option<&str>) -> Result<(), OptionError> {
         let invalid = || OptionError::InvalidValue {
             name: name.to_string(),
@@ -70,6 +101,23 @@ impl EngineConfig {
             }
             "alphabeta" => {
                 self.alpha_beta = parse_check(value).ok_or_else(invalid)?;
+                Ok(())
+            }
+            "hash" => {
+                let megabytes: usize = value.and_then(|v| v.parse().ok()).ok_or_else(invalid)?;
+                if megabytes > MAX_HASH_MEGABYTES {
+                    return Err(invalid());
+                }
+                self.hash_megabytes = megabytes;
+                Ok(())
+            }
+            "clear hash" => Ok(()),
+            "keephash" => {
+                self.keep_hash = parse_check(value).ok_or_else(invalid)?;
+                Ok(())
+            }
+            "randomties" => {
+                self.random_ties = parse_check(value).ok_or_else(invalid)?;
                 Ok(())
             }
             _ => Err(OptionError::NoSuchOption(name.to_string())),
@@ -94,8 +142,8 @@ mod tests {
     fn unknown_option_is_an_error() {
         let mut config = EngineConfig::default();
         assert_eq!(
-            config.set_option("Hash", Some("16")),
-            Err(OptionError::NoSuchOption("Hash".to_string()))
+            config.set_option("Contempt", Some("16")),
+            Err(OptionError::NoSuchOption("Contempt".to_string()))
         );
     }
 
@@ -129,5 +177,49 @@ mod tests {
             Err(OptionError::InvalidValue { .. })
         ));
         assert!(!config.alpha_beta);
+    }
+
+    #[test]
+    fn hash_is_16_megabytes_by_default_and_can_be_changed() {
+        let mut config = EngineConfig::default();
+        assert_eq!(config.hash_megabytes, 16);
+        assert_eq!(config.set_option("Hash", Some("0")), Ok(()));
+        assert_eq!(config.hash_megabytes, 0);
+        assert_eq!(config.set_option("hash", Some("1024")), Ok(()));
+        assert_eq!(config.hash_megabytes, 1024);
+    }
+
+    #[test]
+    fn bad_hash_values_are_rejected() {
+        let mut config = EngineConfig::default();
+        for value in [None, Some("x"), Some("-1"), Some("1025")] {
+            assert!(matches!(
+                config.set_option("Hash", value),
+                Err(OptionError::InvalidValue { .. })
+            ));
+        }
+        assert_eq!(config.hash_megabytes, 16);
+    }
+
+    #[test]
+    fn clear_hash_is_a_button_without_a_value() {
+        let mut config = EngineConfig::default();
+        assert_eq!(config.set_option("Clear Hash", None), Ok(()));
+        assert_eq!(config, EngineConfig::default());
+    }
+
+    #[test]
+    fn keep_hash_and_random_ties_are_on_by_default_and_can_be_switched_off() {
+        let mut config = EngineConfig::default();
+        assert!(config.keep_hash && config.random_ties);
+        assert_eq!(config.set_option("KeepHash", Some("false")), Ok(()));
+        assert_eq!(config.set_option("RandomTies", Some("false")), Ok(()));
+        assert!(!config.keep_hash && !config.random_ties);
+        for name in ["KeepHash", "RandomTies"] {
+            assert!(matches!(
+                config.set_option(name, Some("off")),
+                Err(OptionError::InvalidValue { .. })
+            ));
+        }
     }
 }

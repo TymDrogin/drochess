@@ -22,12 +22,13 @@ jobs:
 
   # The opt-in PEXT build (roadmap M9.2), so its code can't break unnoticed.
   # It must be compiled with BMI2 on; GitHub's x86-64 runners have it.
+  # `+popcnt` repeats .cargo/config.toml, which RUSTFLAGS would replace (D33).
   pext:
     name: Build and test (PEXT)
     runs-on: ubuntu-latest
     env:
-      RUSTFLAGS: -C target-feature=+bmi2
-      RUSTDOCFLAGS: -C target-feature=+bmi2
+      RUSTFLAGS: -C target-feature=+bmi2,+popcnt
+      RUSTDOCFLAGS: -C target-feature=+bmi2,+popcnt
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
