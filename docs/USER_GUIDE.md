@@ -73,6 +73,7 @@ Other useful commands:
 | `cargo test -- --ignored` | Also runs the slow, deep perft tests |
 | `cargo doc --open` | Builds the API docs and opens them in a browser |
 | `cargo run --release -- bench` | Runs the speed test and exits |
+| `cargo run --release -- perft 5` | Counts moves from the start position and exits |
 
 ### Building with PEXT
 
@@ -106,6 +107,18 @@ cargo run --release
 or run the binary directly. Drochess prints nothing and waits for commands,
 one per line, as UCI engines do. Type `uci` to check it's alive, and `quit`
 to leave. Unknown lines are ignored, as the UCI protocol requires.
+
+On the command line, the engine also takes one of two words and exits when
+it is done:
+
+| Command line | What it does |
+|---|---|
+| `drochess` | Waits for commands, as described here |
+| `drochess bench [depth]` | Runs the speed test ([`bench`](#bench-depth-speed-test)) and exits |
+| `drochess perft <depth>` | Counts moves from the start position ([`perft`](#perft-n-or-go-perft-n-count-moves)) and exits |
+
+Anything else, or `perft` without a valid depth, prints a short usage message
+and exits with an error instead of waiting for commands.
 
 A quick look:
 
@@ -222,6 +235,10 @@ g1h3: 8881
 Nodes searched: 197281
 Time: 6 ms (32880166 nodes per second)
 ```
+
+`drochess perft N` on the command line prints the same for the start
+position and exits. Depth 6 takes a few seconds; each extra half-move takes
+about 30 times longer (depth 7 counts 3,195,901,860 positions).
 
 ### `bench [depth]`: speed test
 
