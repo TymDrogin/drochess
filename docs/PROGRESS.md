@@ -23,6 +23,7 @@ the code looks like. Notes on each row follow the tables.
 | M9: performance, `v0.5.0` | 2026-12-15 | 22.9 M (43,653,997 nodes) | 41 M | 0 (same search) | 495 KB (409 KB stripped) | 2.7 MB |
 | POPCNT (D33) | 2026-12-16 | 29.2 M (43,653,997 nodes) | 47 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
 | S1.1: iterative deepening | 2026-12-16 | 28.7 M (42,621,456 nodes) | 46 M | −7 ± 40 vs `v0.5.0` | 520 KB (431 KB stripped) | 2.7 MB |
+| S1.2: transposition table | 2026-12-16 | 19.0 M (12,461,412 nodes) | 49 M | +33 ± 38 vs `v0.5.0` | 527 KB (437 KB stripped) | 18.6 MB |
 
 ### Code
 
@@ -42,6 +43,7 @@ the code looks like. Notes on each row follow the tables.
 | M9: performance, `v0.5.0` | 11 | 2,813 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 8.3 s |
 | POPCNT (D33) | 1 | 2,813 | 1,884 | 138 | 165 (+6 ignored) | 0 | 15 | 5 | 7 | 7.0 s |
 | S1.1: iterative deepening | 1 | 2,833 | 2,211 | 137 | 175 (+6 ignored) | 0 | 15 | 5 | 7 | 6.8 s |
+| S1.2: transposition table | 1 | 2,991 | 2,645 | 141 | 199 (+8 ignored) | 0 | 15 | 5 | 7 | 7.8 s |
 
 ### Notes
 
@@ -271,6 +273,33 @@ the code looks like. Notes on each row follow the tables.
   (506.6 → 520.7 KB next to `dev` on this machine), from writing the
   principal variation. The test-code jump since the POPCNT row includes
   the command-line tests merged without a row of their own.
+- **S1.2: transposition table:** a 16 MB table (`Hash`, D31) remembers each
+  searched position's score, depth, kind of score and best move; the search
+  returns a remembered score when it is deep enough and decides the
+  question, and otherwise searches the remembered move first. New options
+  `Hash`, `Clear Hash`, `KeepHash` and `RandomTies` (D34). **Nodes per
+  second fall by about a third, but time is what counts** (D31): each
+  position costs more (a lookup, a store, and memory that isn't in the
+  cache), and far fewer positions are needed. Same build, `bench` (depth 5)
+  with `Hash` 16 against `Hash` 0, averages of 10 runs taking turns:
+  12,461,412 positions in 0.60 s against 42,621,456 in 1.50 s (−71 %
+  positions, −60 % time, 2.5 times as fast). About 60 ms of the 0.60 s is
+  `bench` emptying the 16 MB table before each of its 49 positions (a game
+  empties it only at `ucinewgame`). At depth 6 (step 3's default), 4 runs
+  each: 96,431,076 positions in 5.0 s against 434,468,735 in 16.0 s (3.2
+  times as fast). `Hash` 0 gives exactly S1.1's 42,621,456. Next to `dev`
+  with `scripts/measure.py --old origin/dev`: `bench` 27.5 M (±8.8 %) → 19.0
+  M (±6.8 %) nodes/s, that is 1.55 s → 0.66 s for the whole `bench`; `perft
+  6` 46.8 M → 48.7 M (+4.0 %, noise: move generation is untouched). Peak
+  memory 2.7 → 18.6 MB, the 16 MB table. Results: for the 49 bench
+  positions with seed 1, `Hash` 16 and `Hash` 0 send the same `bestmove` and
+  score at depths 4, 5 and 6 (147 of 147); with seed 2 also 49 of 49 at
+  depth 5, and with seed 3 48 of 49: in `7k/3p2pp/4q3/8/4Q3/5Kp1/P6b/8 w`
+  both score −630, but the table plays Qf4 instead of Qd4, because a stored
+  result changed which moves tie for best. Strength +33 ± 38 Elo against
+  `v0.5.0` (200 games: 77 wins, 58 losses, 65 draws), 0 within the margin;
+  at the same depth few moves change, though deeper results kept from the
+  previous move may help a little.
 
 ## How each column is measured
 

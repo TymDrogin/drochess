@@ -19,6 +19,7 @@ use crate::config::{EngineConfig, OptionError};
 use crate::eval::Score;
 use crate::movegen::legal_moves;
 use crate::position::{Position, DEFAULT_FEN};
+use crate::search::tt::TranspositionTable;
 use crate::search::{mate_in, search, search_with_info, DepthInfo};
 use crate::types::{Move, Side};
 
@@ -46,6 +47,13 @@ pub struct Uci {
     pub rng: fastrand::Rng,
     /// The human's side while a `play` game is running.
     pub game: Option<Side>,
+    /// The transposition table (D31), of `config.hash_megabytes` MB, or
+    /// `None` with `Hash` 0. It is kept here, not in the search, so it
+    /// lasts from one `go` to the next for the whole game: positions
+    /// searched for one move often come up again on the next. `ucinewgame`
+    /// and the `Clear Hash` button wipe it; `setoption name Hash` replaces
+    /// it with an empty one of the new size.
+    pub table: Option<TranspositionTable>,
 }
 
 impl Default for Uci {
@@ -56,6 +64,7 @@ impl Default for Uci {
             config: EngineConfig::default(),
             rng: new_rng(0),
             game: None,
+            table: TranspositionTable::new(EngineConfig::default().hash_megabytes),
         }
     }
 }
@@ -93,6 +102,9 @@ impl Uci {
                 self.game = None;
                 // With a fixed seed, every game replays the same moves.
                 self.rng = new_rng(self.config.seed);
+                // What was learned in the last game is of little use in
+                // the next, and wiping it makes games replayable.
+                self.clear_table();
             }
             Command::Position { start, moves } => match set_up(&start, &moves) {
                 Ok((position, history)) => {
@@ -104,7 +116,19 @@ impl Uci {
             },
             Command::SetOption { name, value } => {
                 match self.config.set_option(&name, value.as_deref()) {
-                    Ok(()) => self.rng = new_rng(self.config.seed),
+                    Ok(()) => {
+                        self.rng = new_rng(self.config.seed);
+                        match name.to_ascii_lowercase().as_str() {
+                            "hash" => {
+                                // Free the old table before making the new one,
+                                // so the two are never in memory together.
+                                self.table = None;
+                                self.table = TranspositionTable::new(self.config.hash_megabytes);
+                            }
+                            "clear hash" => self.clear_table(),
+                            _ => {}
+                        }
+                    }
                     Err(OptionError::NoSuchOption(name)) => {
                         writeln!(out, "info string No such option: {name}")?
                     }
@@ -116,6 +140,7 @@ impl Uci {
             Command::Go { depth } => {
                 let depth = depth.unwrap_or(DEFAULT_GO_DEPTH).max(1);
                 let start = Instant::now();
+                self.prepare_table_for_move();
                 // One `info` line per finished depth, written as soon as
                 // it is known; the first write error is kept and returned.
                 let mut written = Ok(());
@@ -124,6 +149,7 @@ impl Uci {
                     &self.history,
                     depth,
                     &self.config,
+                    self.table.as_mut(),
                     &mut self.rng,
                     |info| {
                         if written.is_ok() {
@@ -163,14 +189,31 @@ impl Uci {
     /// The engine's move in `play` games: a search at the default depth,
     /// or `None` when there is no legal move.
     fn choose_move(&mut self) -> Option<Move> {
+        self.prepare_table_for_move();
         search(
             &self.position,
             &self.history,
             DEFAULT_GO_DEPTH,
             &self.config,
+            self.table.as_mut(),
             &mut self.rng,
         )
         .best_move
+    }
+
+    /// Empties the transposition table, if there is one.
+    fn clear_table(&mut self) {
+        if let Some(table) = self.table.as_mut() {
+            table.clear();
+        }
+    }
+
+    /// Before searching a move: with `KeepHash` off, wipes the table so the
+    /// move is searched as if it were the first of the game.
+    fn prepare_table_for_move(&mut self) {
+        if !self.config.keep_hash {
+            self.clear_table();
+        }
     }
 }
 
@@ -289,6 +332,10 @@ mod tests {
             [
                 "option name Seed type spin default 0 min 0 max 2147483647",
                 "option name AlphaBeta type check default true",
+                "option name Hash type spin default 16 min 0 max 1024",
+                "option name Clear Hash type button",
+                "option name KeepHash type check default true",
+                "option name RandomTies type check default true",
                 "uciok",
                 "readyok"
             ]
@@ -348,8 +395,8 @@ mod tests {
 
     #[test]
     fn unknown_option_is_reported() {
-        let (_, out) = run_lines(&["setoption name Hash value 16"]);
-        assert_eq!(out, "info string No such option: Hash\n");
+        let (_, out) = run_lines(&["setoption name Contempt value 16"]);
+        assert_eq!(out, "info string No such option: Contempt\n");
     }
 
     #[test]
@@ -412,9 +459,10 @@ mod tests {
             assert!(field(pair[0], "time") <= field(pair[1], "time"), "{out}");
         }
         // The last line's planned line starts with the move played, and
-        // every move in it is legal in turn.
+        // every move in it is legal in turn. It can be shorter than the
+        // depth when a transposition-table hit ended it early.
         let pv: Vec<&str> = lines[3].split(" pv ").nth(1).unwrap().split(' ').collect();
-        assert_eq!(pv.len(), 4, "{out}");
+        assert!((1..=4).contains(&pv.len()), "{out}");
         assert_eq!(lines[4], format!("bestmove {}", pv[0]));
         let mut position = uci.position;
         for text in pv {
@@ -487,5 +535,90 @@ mod tests {
             "info string Invalid value for Seed: x
 "
         );
+    }
+
+    /// Whether the engine's transposition table holds anything.
+    fn table_is_empty(uci: &Uci) -> bool {
+        let table = uci.table.as_ref().unwrap();
+        let key = uci.position.zobrist_key;
+        // The root isn't stored, but the positions after its moves are.
+        table.probe(key).is_none()
+            && legal_moves(&uci.position)
+                .iter()
+                .all(|&m| table.probe(uci.position.make_move(m).zobrist_key).is_none())
+    }
+
+    #[test]
+    fn the_table_is_16_megabytes_by_default() {
+        let (uci, _) = run_lines(&[]);
+        assert_eq!(uci.table.unwrap().len(), 16 * 65_536);
+    }
+
+    #[test]
+    fn go_fills_the_table_and_ucinewgame_clears_it() {
+        let (uci, _) = run_lines(&["position startpos", "go depth 3"]);
+        assert!(!table_is_empty(&uci));
+        let (uci, _) = run_lines(&["position startpos", "go depth 3", "ucinewgame"]);
+        assert!(table_is_empty(&uci));
+    }
+
+    #[test]
+    fn the_clear_hash_button_clears_the_table() {
+        let (uci, out) = run_lines(&["go depth 3", "setoption name Clear Hash"]);
+        assert_eq!(
+            out.lines().last().unwrap().split(' ').next(),
+            Some("bestmove")
+        );
+        assert!(table_is_empty(&uci));
+    }
+
+    #[test]
+    fn setting_hash_makes_a_new_table() {
+        let (uci, _) = run_lines(&["go depth 3", "setoption name Hash value 2"]);
+        assert_eq!(uci.table.as_ref().unwrap().len(), 2 * 65_536);
+        assert!(table_is_empty(&uci));
+        let (uci, out) = run_lines(&["setoption name Hash value 0", "go depth 3"]);
+        assert!(uci.table.is_none());
+        assert!(out.contains("bestmove "), "{out}");
+    }
+
+    /// The node counts of the last `info` line of each `go`.
+    fn nodes_per_go(lines: &[&str]) -> Vec<u64> {
+        let (_, out) = run_lines(lines);
+        let info: Vec<&str> = out.lines().filter(|l| l.starts_with("info")).collect();
+        let mut last_lines: Vec<u64> = Vec::new();
+        for pair in info.windows(2) {
+            if field(pair[1], "depth") <= field(pair[0], "depth") {
+                last_lines.push(field(pair[0], "nodes"));
+            }
+        }
+        last_lines.push(field(info.last().unwrap(), "nodes"));
+        last_lines
+    }
+
+    #[test]
+    fn keep_hash_keeps_what_the_last_move_learned() {
+        let position = "position startpos moves e2e4 e7e5";
+        // Kept: the second search finds most of the first's work stored.
+        let kept = nodes_per_go(&[position, "go depth 4", "go depth 4"]);
+        assert!(kept[1] < kept[0], "{kept:?}");
+        // Not kept: each search starts from an empty table.
+        let wiped = nodes_per_go(&[
+            "setoption name KeepHash value false",
+            position,
+            "go depth 4",
+            "go depth 4",
+        ]);
+        assert_eq!(wiped[0], wiped[1]);
+        assert_eq!(wiped[0], kept[0]);
+    }
+
+    #[test]
+    fn without_random_ties_the_first_equal_move_is_played() {
+        // Every move scores 0 at depth 1 in the start position, so the
+        // first in generation order is played every time.
+        let first = legal_moves(&start_position())[0].to_uci();
+        let moves = bestmoves(&["setoption name RandomTies value false"], 20);
+        assert!(moves.iter().all(|m| *m == first), "{moves:?}");
     }
 }
