@@ -424,12 +424,21 @@ orders captures so that this stays fast.
 #### Later search milestones
 
 The remaining search and evaluation features (D18), with piece-square
-tables next as S3 and the clock as S4 (decided 2026-12-16):
+tables next as S3, the clock as S4 and analysis as S5 (decided 2026-12-16):
 
 1. Piece-square-table evaluation (D19).
 2. Iterative deepening with time management (`wtime`, `btime`, `winc`,
    `binc`, `movestogo`, `movetime`); the search on its own thread so `stop`
-   and `isready` answer while it thinks.
+   and `isready` answer while it thinks. This also brings `go infinite`.
+3. **S5: Analysis** (added 2026-12-16). What GUIs with an analysis view
+   (En Croissant, Nibbler, Arena) use, on top of S4's `go infinite` and
+   `stop`:
+   - the `MultiPV` option: the best N moves, each with its exact score and
+     line, not only the best one;
+   - more `info` fields: `seldepth` (the longest line, quiescence
+     included), `hashfull` (how full the table is), `currmove` and
+     `currmovenumber`;
+   - more `go` limits: `nodes`, `mate` and `searchmoves`.
 
 ## Later (not scheduled)
 
