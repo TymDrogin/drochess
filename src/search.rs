@@ -55,7 +55,7 @@ use crate::movegen::{
 };
 use crate::position::Position;
 use crate::types::Move;
-use ordering::order_moves;
+use ordering::{order_moves, sort_by_mvv_lva};
 use tt::{score_from_table, score_to_table, Bound, Entry, TranspositionTable};
 
 /// The score of giving checkmate on the move. Being mated `ply` half-moves
@@ -482,7 +482,7 @@ impl<'t> Searcher<'t> {
         }
         alpha = alpha.max(stand_pat);
         let mut moves = pseudo_legal_captures(pos);
-        order_moves(pos, &mut moves, None);
+        sort_by_mvv_lva(pos, &mut moves);
         for m in moves {
             let Some(child) = make_move_if_legal(pos, m) else {
                 continue;

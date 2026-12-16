@@ -3,8 +3,9 @@
 //! Alpha-beta cuts off the most when the best moves come first. The search
 //! orders its moves with [`order_moves`]: a move it already believes in first
 //! (the table's best move, or at the root the previous round's best move),
-//! then the captures by MVV-LVA, then the quiet moves in generation order.
-//! Killer moves and the history heuristic will live here later.
+//! then the captures by MVV-LVA ([`captures_first`]), then the quiet moves
+//! in generation order. Quiescence search, whose list holds only captures
+//! and promotions, sorts it with [`sort_by_mvv_lva`] alone. Killer moves and the history heuristic will live here later.
 
 use crate::eval::PIECE_VALUES;
 use crate::position::Position;
@@ -63,12 +64,12 @@ pub(super) fn order_moves(pos: &Position, moves: &mut [Move], first: Option<Move
             placed = 1;
         }
     }
-    order_captures(pos, &mut moves[placed..]);
+    captures_first(pos, &mut moves[placed..]);
 }
 
 /// Puts the captures of `moves` first, in MVV-LVA order, and keeps the quiet
 /// moves after them in their old order. The list can be any length.
-fn order_captures(pos: &Position, moves: &mut [Move]) {
+fn captures_first(pos: &Position, moves: &mut [Move]) {
     // One stable pass moves the captures to the front: each capture found
     // rotates into place, which shifts the quiet moves before it back by one.
     let mut captures = 0;
@@ -78,10 +79,17 @@ fn order_captures(pos: &Position, moves: &mut [Move]) {
             captures += 1;
         }
     }
-    // Only the captures, usually a handful, are looked up and sorted. The
-    // sort is stable, so equal keys keep their generation order.
-    if captures > 1 {
-        moves[..captures].sort_by_key(|&m| std::cmp::Reverse(capture_key(pos, m)));
+    // Only the captures, usually a handful, are looked up and sorted.
+    sort_by_mvv_lva(pos, &mut moves[..captures]);
+}
+
+/// Sorts `captures` by MVV-LVA, the highest [`capture_key`] first. It
+/// expects captures and promotions and does not separate out quiet moves: a
+/// promotion that captures nothing has key 0 and sorts last. The sort is
+/// stable, so equal keys keep their old (generation) order.
+pub(super) fn sort_by_mvv_lva(pos: &Position, captures: &mut [Move]) {
+    if captures.len() > 1 {
+        captures.sort_by_key(|&m| std::cmp::Reverse(capture_key(pos, m)));
     }
 }
 
@@ -91,14 +99,14 @@ mod tests {
     use crate::movegen::pseudo_legal_moves;
 
     #[test]
-    fn captures_come_first_by_victim_then_attacker() {
+    fn captures_first_orders_them_by_victim_then_attacker() {
         // White: pawn b3, knight d4, queen d1, king h1. Black: queen a4,
         // rook e6, pawns b5 and f5. The pawn takes the queen, the knight
         // takes the rook, and then the knight takes the two pawns.
         let pos = Position::from_fen("7k/8/4r3/1p3p2/q2N4/1P6/8/3Q3K w - - 0 1").unwrap();
         let mut moves = pseudo_legal_moves(&pos);
         let generated = moves.clone();
-        order_captures(&pos, &mut moves);
+        captures_first(&pos, &mut moves);
         let uci: Vec<String> = moves.iter().map(|m| m.to_uci()).collect();
         assert_eq!(&uci[..2], ["b3a4", "d4e6"]);
         assert_eq!(moves.iter().filter(|m| m.is_capture()).count(), 4);
@@ -111,13 +119,24 @@ mod tests {
     }
 
     #[test]
-    fn ordering_a_list_longer_than_any_legal_list_does_not_panic() {
+    fn captures_first_takes_a_list_longer_than_any_legal_list() {
         // A pseudo-legal list is not bounded by 218, the most legal moves.
         let pos = Position::from_fen(crate::position::DEFAULT_FEN).unwrap();
         let one = pseudo_legal_moves(&pos);
         let mut moves: Vec<Move> = one.iter().cycle().take(300).copied().collect();
-        order_captures(&pos, &mut moves);
+        captures_first(&pos, &mut moves);
         assert_eq!(moves.len(), 300);
+    }
+
+    #[test]
+    fn sort_by_mvv_lva_puts_a_quiet_queen_promotion_last() {
+        // White: pawn a7 (it can promote on a8 or take the rook on b8),
+        // knight d4, king h1. Black: rook b8, pawn e6, king h8.
+        let pos = Position::from_fen("1r5k/P7/4p3/8/3N4/8/8/7K w - - 0 1").unwrap();
+        let mut moves = crate::movegen::pseudo_legal_captures(&pos);
+        sort_by_mvv_lva(&pos, &mut moves);
+        let uci: Vec<String> = moves.iter().map(|m| m.to_uci()).collect();
+        assert_eq!(uci, ["a7b8q", "a7b8r", "a7b8b", "a7b8n", "d4e6", "a7a8q"]);
     }
 
     #[test]
