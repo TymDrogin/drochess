@@ -555,25 +555,21 @@ fn capture_key(pos: &Position, m: Move) -> u16 {
 }
 
 /// Puts the captures of `moves` first, in MVV-LVA order, and keeps the quiet
-/// moves after them in their old order (the sort is stable).
+/// moves after them in their old order. The list can be any length.
 fn order_captures(pos: &Position, moves: &mut [Move]) {
-    // 218 is the most moves any position has: the keys need no allocation.
-    let mut keys = [0u16; 218];
-    for (key, &m) in keys.iter_mut().zip(moves.iter()) {
-        *key = capture_key(pos, m);
-    }
-    // Insertion sort on (key, move): stable, and quick on a list that is
-    // mostly quiet moves with the same key.
-    for i in 1..moves.len() {
-        let (key, m) = (keys[i], moves[i]);
-        let mut j = i;
-        while j > 0 && keys[j - 1] < key {
-            keys[j] = keys[j - 1];
-            moves[j] = moves[j - 1];
-            j -= 1;
+    // One stable pass moves the captures to the front: each capture found
+    // rotates into place, which shifts the quiet moves before it back by one.
+    let mut captures = 0;
+    for i in 0..moves.len() {
+        if moves[i].is_capture() {
+            moves[captures..=i].rotate_right(1);
+            captures += 1;
         }
-        keys[j] = key;
-        moves[j] = m;
+    }
+    // Only the captures, usually a handful, are looked up and sorted. The
+    // sort is stable, so equal keys keep their generation order.
+    if captures > 1 {
+        moves[..captures].sort_by_key(|&m| std::cmp::Reverse(capture_key(pos, m)));
     }
 }
 
