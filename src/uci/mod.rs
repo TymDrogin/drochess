@@ -29,10 +29,11 @@ const ENGINE_NAME: &str = "drochess";
 const ENGINE_AUTHOR: &str = "Tym Drogin";
 
 /// The search depth of a `go` without `depth`, and of the engine's moves in
-/// `play`. With alpha-beta, depth 4 takes at most about 50 ms on the bench
-/// positions, quick enough for fast games; depth 5 can take half a second.
-/// Time management is planned next (roadmap).
-pub const DEFAULT_GO_DEPTH: u8 = 4;
+/// `play`: 6 half-moves (D34). With iterative deepening and the
+/// transposition table, depth 6 takes about a tenth of a second a move on
+/// the bench positions in a release build. Time management is planned next
+/// (roadmap).
+pub const DEFAULT_GO_DEPTH: u8 = 6;
 
 /// What the engine remembers between commands.
 pub struct Uci {
