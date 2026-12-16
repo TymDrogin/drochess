@@ -727,6 +727,16 @@ mod tests {
     }
 
     #[test]
+    fn ordering_a_list_longer_than_any_legal_list_does_not_panic() {
+        // A pseudo-legal list is not bounded by 218, the most legal moves.
+        let pos = Position::from_fen(crate::position::DEFAULT_FEN).unwrap();
+        let one = pseudo_legal_moves(&pos);
+        let mut moves: Vec<Move> = one.iter().cycle().take(300).copied().collect();
+        order_captures(&pos, &mut moves);
+        assert_eq!(moves.len(), 300);
+    }
+
+    #[test]
     fn node_counts_and_results_are_pinned() {
         // Scores, equally best moves and node counts of the whole search,
         // iterative deepening included. The moves and scores were taken
