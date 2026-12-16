@@ -413,6 +413,12 @@ orders captures so that this stays fast.
      200-game match against step 1. Depth 6 stays the default unless a
      move then takes more than about 0.5 s on average; then a final step
      sets a new depth.
+   **Done 2026-12-16:** `bench` at depth 6 went from 16.5 M to 73.7 M
+   positions and about 1.5 s to 6.6 s (about 0.135 s a position, so depth
+   6 stays). The dedicated capture generator made it 35 % faster than
+   filtering and is kept. Known limits, for a later item: no check
+   handling, mate or stalemate detection inside quiescence. The match
+   against step 1 is pending (see `docs/PROGRESS.md`).
 3. **Release v0.7.0** (Sonnet).
 
 #### Later search milestones
