@@ -353,6 +353,19 @@ the code looks like. Notes on each row follow the tables.
 
 ## How each column is measured
 
+**What a task measures** (2026-12-16, to keep sessions short):
+
+- `bench` speed and time, as below: always, since it is the engine's speed.
+- `perft` speed and the slow `--ignored` tests (deep perft): only when the
+  change touches move generation or the position.
+- A 200-game match: only when the change can make the engine play
+  different moves. A change that keeps `bench`'s node count identical
+  plays the same moves, so its Elo is 0 by construction.
+- Tests, clippy, size and memory (`measure.py`'s remaining columns): once,
+  at the end of the pull request.
+- No Valgrind instruction counts: decisions rest on real timings (the
+  averages of 10 runs), not on simulated ones.
+
 `python3 scripts/measure.py "<row label>" --elo` measures every column below
 and prints both rows; `--write` adds them to the tables. Run it once the
 milestone's last pull request is merged, so the PR count includes it.
@@ -374,7 +387,11 @@ milestone's last pull request is merged, so the PR count includes it.
   costs more per node, not the move generator. `v0.1.0` to M2 couldn't
   generate every move, hence "–". The M3 and M4 values are depths 1 to 6
   added together (124 M nodes), nearly the same workload; M5's was measured
-  next to `v0.2.0`, which ran at the same 40 M/s on that machine.
+  next to `v0.2.0`, which ran at the same 40 M/s on that machine. From
+  2026-12-16 it is measured only when move-generation code changed since
+  the previous row's build (`src/movegen`, `src/position`, `src/types`,
+  `Cargo.toml`, `.cargo`; `measure.py` checks with git, `--perft` forces
+  it); otherwise the column reads "not run", since perft can't have changed.
 - **Strength:** `scripts/match.py --old <previous row's tag>`: a fastchess
   match of the new build against the previous row's build, 200 games at
   10 s + 0.1 s from `books/noob_3moves_500.epd` (500 balanced three-move
@@ -410,7 +427,9 @@ milestone's last pull request is merged, so the PR count includes it.
   indirect, not counting `drochess` itself. Build and dev dependencies
   are not counted.
 - **Release build:** wall-clock time of `cargo build --release` after
-  `cargo clean`, with crates already downloaded. Median of three runs.
+  `cargo clean`, with crates already downloaded. Median of three runs up to
+  S1; one run from 2026-12-16, since the column changes little and three
+  clean builds cost a minute per measurement.
 
 ## Why the binary and memory numbers are what they are
 
