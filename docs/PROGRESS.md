@@ -24,7 +24,7 @@ the code looks like. Notes on each row follow the tables.
 | POPCNT (D33) | 2026-12-16 | 29.2 M (43,653,997 nodes) | 47 M | 0 (same search) | 494 KB (409 KB stripped) | 2.7 MB |
 | S1.1: iterative deepening | 2026-12-16 | 28.7 M (42,621,456 nodes) | 46 M | −7 ± 40 vs `v0.5.0` | 520 KB (431 KB stripped) | 2.7 MB |
 | S1.2: transposition table | 2026-12-16 | 19.0 M (12,461,412 nodes) | 49 M | +33 ± 38 vs `v0.5.0` | 527 KB (437 KB stripped) | 18.6 MB |
-| S1.3: depth 6 | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 45 M | not measured yet (see note) | 527 KB (437 KB stripped) | 18.6 MB |
+| S1.3: depth 6 | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 45 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.6 MB |
 
 ### Code
 
@@ -318,12 +318,14 @@ the code looks like. Notes on each row follow the tables.
   `cargo test` (debug, build already done) took 4.1 to 4.5 s after and 5.2
   to 5.6 s before (two runs each): no slower, since no test searched at the
   default depth except trivial positions; the new default-depth test only
-  checks the two constants. Strength: the 200-game match of this build at
-  depth 6 against `v0.5.0` at depth 4 could not be played in the session
-  that made this row (no `fastchess` installed and no access to download
-  it), so the column says "not measured yet". `scripts/match.py` needs no
-  change for it: fastchess gives both engines a clock and each answers with
-  its own default depth.
+  checks the two constants. Strength: **+387 ± 58 Elo** for this build at its default depth 6
+  against `v0.5.0` at its default depth 4 (200 games at 10 s + 0.1 s from the
+  usual book, played by the coordinator session on commit 08c0ed5: 165 wins,
+  4 losses, 31 draws, 180.5 of 200 points, 90.25 %). All 200 games ended
+  normally, with no loss on time: the engine ignores the clock, and depth 6
+  took about 0.1 s a move. `scripts/match.py` needed no change, since
+  fastchess gives both engines only a clock and each answers with its own
+  default depth.
 
 ## How each column is measured
 
