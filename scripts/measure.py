@@ -8,10 +8,12 @@ is measured" in that file.
     python3 scripts/measure.py "M5: measuring" --write        # inserts the rows into PROGRESS.md
 
 `--old` names the previous row's build (default: the latest version tag).
-Its bench and `perft 6` run next to this build's, on the same machine, so the speeds
-can be compared; an old build without `bench` is skipped. Each speed is the
-average of 10 runs, the two builds taking turns. The PR count is
-the pull requests merged since that tag.
+Its bench runs next to this build's, on the same machine, so the speeds can
+be compared; an old build without `bench` is skipped. `perft 6` is run the
+same way only when move-generation code changed since that build (see
+MOVEGEN_PATHS), or with `--perft`; otherwise its column reads "not run".
+Each speed is the average of 10 runs, the two builds taking turns. The PR
+count is the pull requests merged since that tag.
 
 Needs tokei (`cargo install tokei`) and a C compiler (`cc`), for the peak
 memory launcher. `--elo` also needs fastchess (see scripts/match.py).
@@ -33,6 +35,9 @@ import time
 from match import build_ref, latest_tag  # scripts/match.py
 
 BINARY = "target/release/drochess"
+# Code that `perft` exercises: if none of it changed since the old build,
+# perft speed can't have changed either, and measuring it is skipped.
+MOVEGEN_PATHS = ["src/movegen", "src/position", "src/types", "Cargo.toml", ".cargo"]
 # Speeds are the average of this many runs (cloud machines are noisy).
 SPEED_RUNS = 10
 PROGRESS = "docs/PROGRESS.md"
@@ -192,8 +197,8 @@ def dependencies():
     return len(crates - {"drochess"})
 
 
-def release_build_seconds(runs=3):
-    """Median wall-clock time of a clean release build."""
+def release_build_seconds(runs=1):
+    """Wall-clock time of a clean release build (the median if runs > 1)."""
     times = []
     for _ in range(runs):
         subprocess.run(["cargo", "clean", "--quiet"], check=True)
@@ -201,6 +206,16 @@ def release_build_seconds(runs=3):
         subprocess.run(["cargo", "build", "--release", "--quiet"], check=True)
         times.append(time.monotonic() - start)
     return sorted(times)[runs // 2]
+
+
+def movegen_changed(old_ref):
+    """Whether any move-generation code differs between `old_ref` and the
+    working tree (uncommitted changes included)."""
+    paths = [f":(top){path}" for path in MOVEGEN_PATHS]  # from the repository root
+    diff = subprocess.run(["git", "diff", "--quiet", old_ref, "--", *paths])
+    if diff.returncode > 1:
+        sys.exit(f"git diff against {old_ref} failed")
+    return diff.returncode == 1
 
 
 def merged_prs(old_ref):
@@ -228,6 +243,8 @@ def main():
     parser.add_argument("label", help='the row label, such as "M5: measuring"')
     parser.add_argument("--old", help="the previous row's build (default: the latest tag)")
     parser.add_argument("--elo", action="store_true", help="play a match against --old for the Strength column")
+    parser.add_argument("--perft", action="store_true",
+                        help="measure perft speed even if move generation is unchanged")
     parser.add_argument("--write", action="store_true", help=f"insert the rows into {PROGRESS}")
     args = parser.parse_args()
     for tool in ("tokei", "cc", "strip"):
@@ -235,14 +252,18 @@ def main():
             sys.exit(f"{tool} not found (see --help)")
     old_ref = args.old or latest_tag()
 
-    print("Clean release builds (3 runs)...", flush=True)
+    print("Clean release build...", flush=True)
     build = release_build_seconds()
     os.makedirs("target/match", exist_ok=True)
     old_binary = build_ref(old_ref)
     print(f"Bench, {SPEED_RUNS} runs of each build...", flush=True)
     new_bench, old_bench = average_speeds(BINARY, old_binary, bench)
-    print(f"Perft 6, {SPEED_RUNS} runs of each build...", flush=True)
-    new_perft, old_perft = average_speeds(BINARY, old_binary, perft_speed)
+    if args.perft or movegen_changed(old_ref):
+        print(f"Perft 6, {SPEED_RUNS} runs of each build...", flush=True)
+        new_perft, old_perft = average_speeds(BINARY, old_binary, perft_speed)
+    else:
+        print(f"Perft 6 skipped: move generation unchanged since {old_ref}.", flush=True)
+        new_perft, old_perft = None, None
     print("Size and memory...", flush=True)
     size, stripped = binary_size()
     memory = peak_memory_mb()
@@ -262,7 +283,7 @@ def main():
     nps = mean([n for _, n in new_bench])
     speed = f"{nps / 1e6:.1f} M ({thousands(nodes)} nodes)"
     date = datetime.date.today().isoformat()
-    movegen = f"{mean(new_perft) / 1e6:.0f} M"
+    movegen = f"{mean(new_perft) / 1e6:.0f} M" if new_perft else "not run"
     engine_row = (f"| {args.label} | {date} | {speed} | {movegen} | {strength} | "
                   f"{size} KB ({stripped} KB stripped) | {memory:.1f} MB |")
     tests_text = thousands(passed) + (f" (+{ignored} ignored)" if ignored else "")
