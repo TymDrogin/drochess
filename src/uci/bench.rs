@@ -172,26 +172,46 @@ mod tests {
 
     #[test]
     fn node_count_is_fixed() {
-        // The fingerprint at depth 1: the number of legal moves summed over
-        // all positions, since a depth-1 search visits each move once. It
-        // changes only if a position or the search does.
+        // The fingerprint at depth 1. Without quiescence, the number of
+        // legal moves summed over all positions, since a depth-1 search
+        // visits each move once. It changes only if a position or the
+        // search does.
+        let config = EngineConfig {
+            quiescence: false,
+            ..EngineConfig::default()
+        };
         let mut out = Vec::new();
-        let result = bench(1, &EngineConfig::default(), &mut out).unwrap();
+        let result = bench(1, &config, &mut out).unwrap();
         let text = String::from_utf8(out).unwrap();
         assert_eq!(text.lines().count(), POSITIONS.len() + 5);
         assert!(text.contains(&format!("Nodes searched  : {}\n", result.nodes)));
         assert_eq!(result.nodes, EXPECTED_DEPTH_1_NODES);
+        // With quiescence (the default), the captures after each move too.
+        let result = bench(1, &EngineConfig::default(), &mut Vec::new()).unwrap();
+        assert_eq!(result.nodes, EXPECTED_DEPTH_1_NODES_WITH_QUIESCENCE);
     }
 
     const EXPECTED_DEPTH_1_NODES: u64 = 1_380;
+    const EXPECTED_DEPTH_1_NODES_WITH_QUIESCENCE: u64 = 4_015_949;
 
-    /// Runs `bench` at `depth` with the given `Hash` and returns its nodes.
+    /// Runs `bench` at `depth` with the given `Hash`, without quiescence
+    /// search, and returns its nodes.
     fn bench_nodes(depth: u8, hash_megabytes: usize) -> u64 {
         let config = EngineConfig {
             hash_megabytes,
+            quiescence: false,
             ..EngineConfig::default()
         };
         bench(depth, &config, &mut Vec::new()).unwrap().nodes
+    }
+
+    #[test]
+    fn the_capture_generator_matches_filtering_on_bench_positions() {
+        // Every position up to two moves below each bench position.
+        for line in POSITIONS {
+            let (position, _) = parse_bench_line(line);
+            crate::movegen::assert_captures_match_filtering(&position, 2);
+        }
     }
 
     #[test]
@@ -213,9 +233,10 @@ mod tests {
     #[test]
     #[ignore] // A few seconds in a release build: cargo test --release -- --ignored
     fn without_a_table_the_count_is_that_of_iterative_deepening() {
-        // `Hash` 0 searches exactly as before the table (S1.1).
-        assert_eq!(bench_nodes(5, 0), 42_621_456);
-        assert_eq!(bench_nodes(DEFAULT_BENCH_DEPTH, 0), 434_468_735);
+        // `Hash` 0 searches exactly as before the table (S1.1), with the
+        // move order of S2.1.
+        assert_eq!(bench_nodes(5, 0), 5_441_159);
+        assert_eq!(bench_nodes(DEFAULT_BENCH_DEPTH, 0), 26_349_738);
     }
 
     #[test]
@@ -223,8 +244,27 @@ mod tests {
     fn with_the_default_table_the_count_is_fixed() {
         // Clearing the table before each position makes the count repeat.
         // The depth 6 count is the reference number for `drochess bench`.
-        assert_eq!(bench_nodes(5, 16), 12_461_412);
-        assert_eq!(bench_nodes(DEFAULT_BENCH_DEPTH, 16), 96_431_076);
-        assert_eq!(bench_nodes(DEFAULT_BENCH_DEPTH, 16), 96_431_076);
+        // Without quiescence, as at S2.1.
+        assert_eq!(bench_nodes(5, 16), 3_847_466);
+        assert_eq!(bench_nodes(DEFAULT_BENCH_DEPTH, 16), 16_500_601);
+        assert_eq!(bench_nodes(DEFAULT_BENCH_DEPTH, 16), 16_500_601);
+    }
+
+    #[test]
+    #[ignore] // Tens of seconds in a release build: cargo test --release -- --ignored
+    fn with_quiescence_the_count_is_fixed() {
+        // The depth 6 count with the default table is the reference number
+        // for `drochess bench` (S2.2).
+        let nodes = |hash_megabytes| {
+            let config = EngineConfig {
+                hash_megabytes,
+                ..EngineConfig::default()
+            };
+            bench(DEFAULT_BENCH_DEPTH, &config, &mut Vec::new())
+                .unwrap()
+                .nodes
+        };
+        assert_eq!(nodes(16), 73_652_489);
+        assert_eq!(nodes(0), 268_031_385);
     }
 }

@@ -15,9 +15,9 @@
 //! |--------|--------------|
 //! | [`types`] | the vocabulary: [`Square`](types::Square), [`Bitboard`](types::Bitboard), [`Move`](types::Move), pieces, board geometry and precomputed attack tables |
 //! | [`position`] | a whole game state: the pieces, side to move, castling rights, en passant square, move counters and Zobrist hash; FEN in and out; [`make_move`](position::Position::make_move) |
-//! | [`movegen`] | every legal move in a position, the check test, and perft |
+//! | [`movegen`] | every legal move in a position, the captures-only generator quiescence search uses, the check test, and perft |
 //! | [`eval`] | how good a position looks without looking ahead (material) |
-//! | [`search`] | looks ahead a fixed number of moves with alpha-beta and a transposition table to pick a move |
+//! | [`search`] | looks ahead a fixed number of moves with alpha-beta, a transposition table, MVV-LVA move ordering and quiescence search to pick a move |
 //! | [`uci`] | the text protocol: reads commands, runs them, prints answers; also `bench` |
 //! | [`config`] | the settings a GUI can change with `setoption` |
 //!
@@ -32,7 +32,7 @@
 //! assert_eq!(perft(&start, 3), 8_902);
 //! ```
 //!
-//! The design choices behind all this (D1 to D29) are in `docs/DECISIONS.md`
+//! The design choices behind all this (D1 to D35) are in `docs/DECISIONS.md`
 //! in the repository.
 
 // Every public item must have a `///` description. CI runs clippy with

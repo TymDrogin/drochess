@@ -332,6 +332,19 @@ root (us to move)            score = best of −(child scores)
   the random pick. The score and the move played (with the same `Seed`) are
   therefore exactly those of a single search to the same depth, which a test
   checks.
+- **Move order: captures first (MVV-LVA).** Besides the best move found
+  earlier, the search tries captures before quiet moves, and among them the
+  most valuable victim first, taking it with the least valuable piece
+  first: a pawn taking a queen comes before a queen taking a pawn. This is
+  "most valuable victim, least valuable attacker" (MVV-LVA). Captures are
+  good moves to look at early: they often win material, so they set a high
+  bar quickly, and alpha-beta then cuts off more of the other moves. En
+  passant counts as a pawn taking a pawn, a capture that promotes counts as
+  a capture, and the king as the most valuable attacker, so it captures
+  last among equal victims. The order of the rest of the moves is
+  unchanged. Only the order changes, so without the table the scores and
+  moves are exactly the same, with far fewer positions searched (`bench`
+  at depth 6 visits 16.5 million positions instead of 96 million).
 - **The principal variation.** After each round, `go` prints an `info` line
   with the depth, the score, the positions visited and the time so far, and
   the *principal variation* (`pv`): the line the engine expects both sides

@@ -26,6 +26,9 @@ the code looks like. Notes on each row follow the tables.
 | S1.2: transposition table | 2026-12-16 | 19.0 M (12,461,412 nodes) | 49 M | +33 ± 38 vs `v0.5.0` | 527 KB (437 KB stripped) | 18.6 MB |
 | S1.3: depth 6 | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 45 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.6 MB |
 | S1: search, `v0.6.0` | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 44 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.7 MB |
+| S2.1: MVV-LVA | 2026-12-16 | 10.8 M (16,500,601 nodes, depth 6) | not run | not measured | 546 KB (453 KB stripped) | 18.6 MB |
+| S2.2: quiescence search | 2026-12-16 | 11.1 M (73,652,489 nodes, depth 6) | 48 M | +217 ± 51 vs S2.1 | 541 KB (449 KB stripped) | 18.6 MB |
+| S2: quiescence search, `v0.7.0` | 2026-12-16 | 11.5 M (73,652,489 nodes, depth 6) | 48 M | +241 ± 49 vs `v0.6.0` | 541 KB (449 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -48,6 +51,9 @@ the code looks like. Notes on each row follow the tables.
 | S1.2: transposition table | 1 | 2,991 | 2,645 | 141 | 199 (+8 ignored) | 0 | 15 | 5 | 7 | 7.8 s |
 | S1.3: depth 6 | 1 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.4 s |
 | S1: search, `v0.6.0` | 9 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
+| S2.1: MVV-LVA | 0 | 2,991 | 2,719 | 141 | 202 (+8 ignored) | 0 | 15 | 5 | 7 | 6.7 s |
+| S2.2: quiescence search | 0 | 2,872 | 3,137 | 135 | 210 (+9 ignored) | 0 | 15 | 5 | 7 | 8.5 s |
+| S2: quiescence search, `v0.7.0` | 5 | 2,872 | 3,145 | 136 | 211 (+9 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
 
 ### Notes
 
@@ -350,8 +356,85 @@ the code looks like. Notes on each row follow the tables.
   (the 16 MB table) and the binary 495 → 527 KB. The PR count is the 8 PRs
   merged since `v0.5.0` (#64–#71) plus this release PR; `unsafe` is
   unchanged at 5.
+- **S2.1: MVV-LVA:** after the table's move, captures are searched first,
+  the most valuable victim first and, among equal victims, the least
+  valuable attacker first; quiet moves follow in generation order. Only the
+  order changes: on the 49 `bench` positions, depth 5 with `Hash 0` gives
+  the same score and best move in all 49, and depth 6 with the table also
+  gives the same in all 49. Next to `dev`: `bench` (depth 6, `Hash` 16)
+  96,431,076 → 16,500,601 nodes (−83 %) and, in single runs, about 5.0 s →
+  1.6 s; with `Hash 0`, 434,468,735 → 26,349,738 nodes and 15.5 s → 2.0 s.
+  Nodes per second (averages of 10 runs) fall, 20.9 M ±1.9 % → 10.8 M
+  ±3.7 %, because the captures' pieces are now looked up, but there are far
+  fewer nodes, so the time is what counts. Only the captures are looked up
+  and sorted (a first version keyed every move and was slower, 8.8 M, and
+  could not hold a pseudo-legal list of more than 218 moves; a test pins
+  that). No match: the same
+  moves are played (all 49 positions agreed even with the table), so the
+  Elo is 0 by construction. Perft is not run, as
+  move generation is unchanged. Pinned node counts in the tests changed
+  (both search tests; the moves and scores did not).
+- **S2.2: quiescence search:** at depth 0 the search stands pat on the
+  evaluation and then plays out every capture and queen promotion, in
+  MVV-LVA order, with no depth limit (D35). The plain textbook version: no
+  check handling, mate or stalemate detection, table or repetition check
+  inside it, and it always prunes, even with `AlphaBeta` off. Next to `dev`
+  (S2.1, which searches exactly as `Quiescence` off: 16,500,601 nodes),
+  averages of 10 runs: `bench` (depth 6, `Hash` 16) goes from 16,500,601
+  nodes at 11.2 M/s (±5.3 %), about 1.5 s, to 73,652,489 nodes at 11.1 M/s
+  (±6.6 %), about 6.6 s; about 0.135 s per position, well under the 0.5 s
+  per move that would make depth 6 too slow, so depth 6 stays. Two
+  artificial positions packed with pieces (37 and 38 of the 49) take 53 M
+  of the 73.7 M nodes. With `Hash 0`, 268,031,385 nodes (single run,
+  43 s). A first version that also searched every reply to a check went to
+  560 M nodes and was dropped. **Experiment:** a dedicated
+  `pseudo_legal_captures` generator, instead of generating every move and
+  filtering, gives the same moves in the same order (tested on every
+  position up to two moves below the bench and perft positions), so the
+  same nodes, and cuts `bench` from 10.89 s (±6.2 %) to 7.09 s (±14.4 %),
+  −35 % (10 alternating runs each); it is kept. Perft 6 is
+  48.9 M → 47.6 M/s (±9.4 %), within noise: the full generator is
+  unchanged. Strength: +217 ± 51 Elo against S2.1 (`dev` at f143eb2),
+  200 games at 10 s + 0.1 s: 141 wins, 30 losses, 29 draws, no time
+  losses. Line
+  counts come from a fresh `tokei` 15.0, which counts differently from the
+  earlier rows' version: run on both trees, it counts 5,453 code lines in
+  `src/` on `dev` and 5,742 here (+289), so the drop in engine lines is the
+  tool's. The two ignored `bench` tests still pinned the counts from before
+  S2.1; they are updated.
+
+- **S2: quiescence search, `v0.7.0`:** the milestone as a whole, measured
+  next to `v0.6.0` on the same machine (`measure.py --old v0.6.0 --perft`,
+  averages of 10 runs). `bench` (depth 6) goes from 96,431,076 to
+  73,652,489 positions, but the speed falls from 19.7 M (±2.0 %) to
+  11.5 M (±2.3 %) nodes/s (−41.5 %), so the whole `bench` takes about 6.4 s
+  instead of 4.9 s. It is slower because quiescence search looks at more
+  positions at the end of every line and each one costs more (captures
+  generated and sorted); the nodes per second do not measure strength here.
+  What counts is the match. `perft 6` 46.8 M (±7.7 %) → 48.1 M (±7.3 %),
+  +2.7 %: noise, the full generator is unchanged (the captures-only one is
+  new). Strength against `v0.6.0`: **+241 ± 49 Elo** (200 games at 10 s + 0.1 s, `noob_3moves_500.epd`, played by the coordinator on `dev` at 14211fe: 142 wins, 22 losses, 36 draws, no time losses); the S2.2 match
+  against S2.1 was +217 ± 51 Elo (141 wins, 30 losses, 29 draws). Binary
+  527 → 541 KB, peak memory 18.7 MB unchanged (the table), `unsafe`
+  unchanged at 5. The PR count is the 4 PRs merged since `v0.6.0` plus this
+  release PR. What S2 did, from the rows above: MVV-LVA cut `bench` from
+  96 M to 16.5 M positions with the same moves; quiescence search raised it
+  to 73.7 M; the captures-only generator is 35 % faster than filtering.
 
 ## How each column is measured
+
+**What a task measures** (2026-12-16, to keep sessions short):
+
+- `bench` speed and time, as below: always, since it is the engine's speed.
+- `perft` speed and the slow `--ignored` tests (deep perft): only when the
+  change touches move generation or the position.
+- A 200-game match: only when the change can make the engine play
+  different moves. A change that keeps `bench`'s node count identical
+  plays the same moves, so its Elo is 0 by construction.
+- Tests, clippy, size and memory (`measure.py`'s remaining columns): once,
+  at the end of the pull request.
+- No Valgrind instruction counts: decisions rest on real timings (the
+  averages of 10 runs), not on simulated ones.
 
 `python3 scripts/measure.py "<row label>" --elo` measures every column below
 and prints both rows; `--write` adds them to the tables. Run it once the
@@ -374,7 +457,11 @@ milestone's last pull request is merged, so the PR count includes it.
   costs more per node, not the move generator. `v0.1.0` to M2 couldn't
   generate every move, hence "–". The M3 and M4 values are depths 1 to 6
   added together (124 M nodes), nearly the same workload; M5's was measured
-  next to `v0.2.0`, which ran at the same 40 M/s on that machine.
+  next to `v0.2.0`, which ran at the same 40 M/s on that machine. From
+  2026-12-16 it is measured only when move-generation code changed since
+  the previous row's build (`src/movegen`, `src/position`, `src/types`,
+  `Cargo.toml`, `.cargo`; `measure.py` checks with git, `--perft` forces
+  it); otherwise the column reads "not run", since perft can't have changed.
 - **Strength:** `scripts/match.py --old <previous row's tag>`: a fastchess
   match of the new build against the previous row's build, 200 games at
   10 s + 0.1 s from `books/noob_3moves_500.epd` (500 balanced three-move
@@ -410,7 +497,9 @@ milestone's last pull request is merged, so the PR count includes it.
   indirect, not counting `drochess` itself. Build and dev dependencies
   are not counted.
 - **Release build:** wall-clock time of `cargo build --release` after
-  `cargo clean`, with crates already downloaded. Median of three runs.
+  `cargo clean`, with crates already downloaded. Median of three runs up to
+  S1; one run from 2026-12-16, since the column changes little and three
+  clean builds cost a minute per measurement.
 
 ## Why the binary and memory numbers are what they are
 

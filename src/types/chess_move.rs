@@ -133,6 +133,13 @@ impl Move {
         let flags = self.get_flags_as_u8();
         (flags & PROMO_CAPTURE_FLAGS_MASK) == PROMO_CAPTURE_FLAGS_MASK
     }
+    /// True for the moves quiescence search plays (D35): every capture
+    /// (en passant and capturing promotions included) and a promotion to a
+    /// queen that captures nothing.
+    #[inline(always)]
+    pub fn is_capture_or_queen_promotion(&self) -> bool {
+        self.is_capture() || self.get_flags_as_u8() == MoveFlags::QueenPromotion as u8
+    }
 }
 
 /// The kind of a move, stored in the top four bits of a [`Move`].

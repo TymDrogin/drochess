@@ -297,6 +297,7 @@ engine's settings.
 |---|---|---|---|
 | `Seed` | number, 0 to 2147483647 | 0 | When several moves are equally good, Drochess picks one at random, so games vary. A seed other than 0 makes those choices repeatable: the same seed and moves give the same game. 0 means a new random seed each run. |
 | `AlphaBeta` | true/false | true | Alpha-beta pruning in the search. Off gives the same moves and scores but visits many more positions; it is there to compare the two. |
+| `Quiescence` | true/false | true | At the end of each line it looks at, the engine plays out the captures until the position is quiet, so it doesn't count material that would be won back at once. Off scores a position as soon as the search depth is reached, even in the middle of an exchange; it is there to compare the two. |
 | `Hash` | number, 0 to 1024 | 16 | The size of the transposition table in megabytes: the engine's memory of positions it has already searched, so it doesn't search them again. Bigger remembers more; 0 turns the table off (the search is then exactly as without one). Changing it empties the table. |
 | `Clear Hash` | button | – | Empties the transposition table now. `ucinewgame` (a new game in a GUI) does the same. |
 | `KeepHash` | true/false | true | Whether the table is kept from one move to the next. On, what the engine learned while thinking about one move helps with the next. Off, it is emptied before every move, so each move is thought about from scratch. |

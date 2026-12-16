@@ -11,7 +11,9 @@ Lichess (M8) is postponed (D3). The work now is
 [M9: Performance](#m9-performance--release-v050) is done (release
 **v0.5.0**), and the [search milestones](#search-milestones-s1-s2-) have
 begun: [S1](#s1-iterative-deepening-and-a-transposition-table--release-v060)
-is done (release **v0.6.0**).
+and [S2](#s2-quiescence-search-and-mvv-lva--release-v070) are done
+(releases **v0.6.0** and **v0.7.0**); [S3](#later-search-milestones)
+(piece-square tables) is next.
 
 ## How we work
 
@@ -383,18 +385,75 @@ each search change safe to merge, and the table is what made depth 6
 affordable. `bench` is now depth 6, so its node count and speed start a new
 series.
 
+#### S2: Quiescence search and MVV-LVA → release **v0.7.0**
+
+Planned with the author on 2026-12-16. Today the search scores a position
+as soon as it reaches its depth, even in the middle of an exchange: in a
+planned line it may "win" a pawn with its last move without seeing the
+recapture (the horizon effect). Quiescence search fixes that: at the end of
+each line it keeps searching captures until the position is quiet. MVV-LVA
+orders captures so that this stays fast.
+
+1. **MVV-LVA capture ordering** (Sonnet). After the table's move, captures
+   come first, the most valuable victim first and, among equal victims, the
+   least valuable attacker first; then the quiet moves, in generation
+   order. Only the order changes, so the scores stay the same (without the
+   table exactly; with it, nearly) and fewer positions are searched.
+   **Done 2026-12-16:** `bench` at depth 6 went from 96 M to 16.5 M
+   positions and about 5.0 s to 1.6 s, with the same moves and scores on
+   all 49 bench positions (see `docs/PROGRESS.md`).
+2. **Quiescence search** (Opus; D35). At depth 0, instead of evaluating at
+   once: "stand pat" (the side to move may decline to capture, so the
+   evaluation is its floor), then every capture and queen promotion, in
+   MVV-LVA order, until none improves the score. No checks (a later item).
+   Option `Quiescence` (default on; off scores at depth 0 as today).
+   - **Experiment:** a dedicated `pseudo_legal_captures` generator that
+     produces only captures and promotions, instead of generating every
+     move and filtering. Measured against the filtering version, and kept
+     only if it is faster.
+   - Measured by `bench` time, the time per move at depth 6, and a
+     200-game match against step 1. Depth 6 stays the default unless a
+     move then takes more than about 0.5 s on average; then a final step
+     sets a new depth.
+   **Done 2026-12-16:** `bench` at depth 6 went from 16.5 M to 73.7 M
+   positions and about 1.5 s to 6.6 s (about 0.135 s a position, so depth
+   6 stays). The dedicated capture generator made it 35 % faster than
+   filtering and is kept. Known limits, for a later item: no check
+   handling, mate or stalemate detection inside quiescence. Against step
+   1: +217 ± 51 Elo over 200 games (see `docs/PROGRESS.md`).
+3. **Release v0.7.0** (Sonnet).
+   **Done 2026-12-16** (see `docs/PROGRESS.md`): quiescence search with
+   MVV-LVA ordering, `Quiescence` option; depth 6 stays; strength against
+   `v0.6.0`: +241 ± 49 Elo (142 wins, 22 losses, 36 draws).
+
+**Released v0.7.0 on 2026-12-16.** S2 is done. Move ordering by MVV-LVA cut
+`bench` from 96 M to 16.5 M positions; quiescence search then brought it
+to 73.7 M (about 0.135 s a position, so depth 6 stays) and scored +217 ± 51
+Elo against S2.1. What S2 taught us: the dedicated captures-only generator
+was 35 % faster than generating every move and filtering; the first
+quiescence attempt, which also searched every reply to a check, exploded
+to 560 M nodes and was dropped; and the first MVV-LVA version used a
+fixed-size buffer that could not hold a long pseudo-legal list, which a
+test now pins. Measurements in `docs/PROGRESS.md`.
+
 #### Later search milestones
 
-The search and evaluation features taken out of M6 (2026-12-14), in the
-order D18 sets:
+The remaining search and evaluation features (D18), with piece-square
+tables next as S3, the clock as S4 and analysis as S5 (decided 2026-12-16):
 
-1. Iterative deepening with time management (`wtime`, `btime`, `winc`,
-   `binc`, `movestogo`, `movetime`), trying the previous depth's best move
-   first; the search on its own thread so `stop` and `isready` answer
-   while it thinks.
-2. Quiescence search.
-3. Capture ordering by MVV-LVA.
-4. Piece-square-table evaluation (D19).
+1. Piece-square-table evaluation (D19).
+2. Iterative deepening with time management (`wtime`, `btime`, `winc`,
+   `binc`, `movestogo`, `movetime`); the search on its own thread so `stop`
+   and `isready` answer while it thinks. This also brings `go infinite`.
+3. **S5: Analysis** (added 2026-12-16). What GUIs with an analysis view
+   (En Croissant, Nibbler, Arena) use, on top of S4's `go infinite` and
+   `stop`:
+   - the `MultiPV` option: the best N moves, each with its exact score and
+     line, not only the best one;
+   - more `info` fields: `seldepth` (the longest line, quiescence
+     included), `hashfull` (how full the table is), `currmove` and
+     `currmovenumber`;
+   - more `go` limits: `nodes`, `mate` and `searchmoves`.
 
 ## Later (not scheduled)
 
@@ -415,7 +474,8 @@ order D18 sets:
 - Tapered (PeSTO-style) evaluation as an `EvalKind` option.
 - Move to Rust edition 2024 (D25).
 - Further search features: killer moves, history heuristic, null-move
-  pruning, late-move reductions.
+  pruning, late-move reductions; checks in quiescence search, and delta
+  pruning there.
 - Using more than one CPU core (2026-12-16). Today the engine runs on one
   thread, which on a 20-thread desktop shows as about 5% CPU.
   - Multi-threaded perft: each first move counted on its own thread.

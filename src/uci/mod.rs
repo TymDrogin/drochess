@@ -333,6 +333,7 @@ mod tests {
             [
                 "option name Seed type spin default 0 min 0 max 2147483647",
                 "option name AlphaBeta type check default true",
+                "option name Quiescence type check default true",
                 "option name Hash type spin default 16 min 0 max 1024",
                 "option name Clear Hash type button",
                 "option name KeepHash type check default true",
