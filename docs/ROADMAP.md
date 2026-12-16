@@ -10,7 +10,8 @@ Lichess (M8) is postponed (D3). The work now is
 [improving the engine](#improving-the-engine-next):
 [M9: Performance](#m9-performance--release-v050) is done (release
 **v0.5.0**), and the [search milestones](#search-milestones-s1-s2-) have
-started with [S1](#s1-iterative-deepening-and-a-transposition-table--release-v060).
+begun: [S1](#s1-iterative-deepening-and-a-transposition-table--release-v060)
+is done (release **v0.6.0**).
 
 ## How we work
 
@@ -369,6 +370,18 @@ work. No clock yet: the depth is still fixed.
    at depth 4. Strength: +387 ± 58 Elo against `v0.5.0` at its depth 4 (200
    games: 165 wins, 4 losses, 31 draws). See `docs/PROGRESS.md`.
 4. **Release v0.6.0**, with notes on the findings as for v0.5.0.
+
+**Released v0.6.0 on 2026-12-16.** Items 1–3 were merged (plus POPCNT, D33,
+and `drochess perft N` before them). Iterative deepening plays the same
+moves as `v0.5.0`; the transposition table cut `bench` at depth 5 from
+42.6 M to 12.5 M positions (−71 %, time −60 %); depth 6 is now the default
+and takes about 0.1 s a move, which scored +387 ± 58 Elo against `v0.5.0`
+(165 wins, 4 losses, 31 draws). Costs: peak memory 2.7 → 18.7 MB, and a CPU
+from about 2008 (D33). Measurements in `docs/PROGRESS.md`. What S1 taught
+us: checking that the moves stay the same (294 of 294, 147 of 147) made
+each search change safe to merge, and the table is what made depth 6
+affordable. `bench` is now depth 6, so its node count and speed start a new
+series.
 
 #### Later search milestones
 

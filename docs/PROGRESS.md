@@ -25,6 +25,7 @@ the code looks like. Notes on each row follow the tables.
 | S1.1: iterative deepening | 2026-12-16 | 28.7 M (42,621,456 nodes) | 46 M | −7 ± 40 vs `v0.5.0` | 520 KB (431 KB stripped) | 2.7 MB |
 | S1.2: transposition table | 2026-12-16 | 19.0 M (12,461,412 nodes) | 49 M | +33 ± 38 vs `v0.5.0` | 527 KB (437 KB stripped) | 18.6 MB |
 | S1.3: depth 6 | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 45 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.6 MB |
+| S1: search, `v0.6.0` | 2026-12-16 | 18.6 M (96,431,076 nodes, depth 6) | 44 M | +387 ± 58 vs `v0.5.0` (depth 6 vs 4) | 527 KB (437 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -46,6 +47,7 @@ the code looks like. Notes on each row follow the tables.
 | S1.1: iterative deepening | 1 | 2,833 | 2,211 | 137 | 175 (+6 ignored) | 0 | 15 | 5 | 7 | 6.8 s |
 | S1.2: transposition table | 1 | 2,991 | 2,645 | 141 | 199 (+8 ignored) | 0 | 15 | 5 | 7 | 7.8 s |
 | S1.3: depth 6 | 1 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.4 s |
+| S1: search, `v0.6.0` | 9 | 2,991 | 2,652 | 141 | 200 (+8 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
 
 ### Notes
 
@@ -326,6 +328,28 @@ the code looks like. Notes on each row follow the tables.
   took about 0.1 s a move. `scripts/match.py` needed no change, since
   fastchess gives both engines only a clock and each answers with its own
   default depth.
+- **S1: search, `v0.6.0`:** the milestone as a whole, measured next to
+  `v0.5.0` on the same machine (`measure.py --old v0.5.0`, averages of 10
+  runs). `bench` is now depth 6 and `v0.5.0`'s is depth 5, so **nodes per
+  second compare only roughly**: 25.2 M (±11.1 %) → 18.6 M (±9.3 %), with
+  43,653,997 positions before and 96,431,076 now. The whole `bench` takes
+  about 1.7 s for `v0.5.0` (43.65 M / 25.2 M) and 4.7–5.4 s now (three
+  timed runs 4.7, 4.7, 4.8 s; the run that printed 5,388 ms was another).
+  `perft 6` 45.3 M (±10.9 %) → 43.9 M (±14.5 %), −2.9 %: noise, move
+  generation is unchanged. Strength: the S1.3 match is this same engine
+  code, so its **+387 ± 58 Elo** against `v0.5.0` (depth 6 against its
+  depth 4; 200 games: 165 wins, 4 losses, 31 draws, no loss on time) is
+  this row's figure; fastchess isn't installed in the session that built
+  the release, so the match was not played again. What S1 did, from the rows
+  above: iterative deepening plays the same moves as `v0.5.0` (294 of 294),
+  its ~9 % extra rounds repaid by searching the previous best move first;
+  the transposition table cut `bench` at depth 5 from 42.6 M to 12.5 M
+  positions (−71 %) and the time by 60 % (depth 6: 434 M → 96 M positions,
+  16 s → 5 s); depth 6 costs about 0.1 s a move; POPCNT (before S1) gave
+  +6.6 % `bench` for −13.6 % instructions. Peak memory grew 2.7 → 18.7 MB
+  (the 16 MB table) and the binary 495 → 527 KB. The PR count is the 8 PRs
+  merged since `v0.5.0` (#64–#71) plus this release PR; `unsafe` is
+  unchanged at 5.
 
 ## How each column is measured
 
