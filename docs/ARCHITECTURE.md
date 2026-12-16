@@ -32,8 +32,9 @@ types → position → movegen → eval → search → uci
 | [`uci`](https://tymdrogin.github.io/drochess/drochess/uci/) | The text protocol with GUIs, plus `bench` and the console commands | `run`, `Uci::handle_line` |
 | [`config`](https://tymdrogin.github.io/drochess/drochess/config/) | The settings a GUI can change with `setoption` | `EngineConfig` |
 
-`src/main.rs` is tiny: `drochess bench` runs the speed test, anything else
-starts the UCI loop.
+`src/main.rs` is tiny: `drochess bench` runs the speed test, `drochess perft
+N` counts moves from the start position, no argument starts the UCI loop, and
+anything else prints a usage message and exits with an error.
 
 ### The path of one command
 

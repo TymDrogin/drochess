@@ -290,6 +290,10 @@ The task: `drochess perft N` counts like the console's `perft N` and exits,
 as `drochess bench [depth]` does, and an unknown first word prints a short
 usage message and exits with an error instead of waiting. A test for each,
 and the user guide updated.
+**Done 2026-12-16:** `drochess perft N` prints the console's `perft N` for
+the start position and exits; an unknown word, or `perft` without a valid
+depth, prints the usage to standard error and exits with status 2. Tested
+by running the real binary (`tests/command_line.rs`).
 
 ### Search milestones (S1, S2, …)
 
