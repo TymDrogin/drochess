@@ -12,8 +12,10 @@ Lichess (M8) is postponed (D3). The work now is
 **v0.5.0**), and the [search milestones](#search-milestones-s1-s2-) have
 begun: [S1](#s1-iterative-deepening-and-a-transposition-table--release-v060)
 and [S2](#s2-quiescence-search-and-mvv-lva--release-v070) are done
-(releases **v0.6.0** and **v0.7.0**); [S3](#s3-piece-square-tables--release-v080)
-(piece-square tables) is next.
+(releases **v0.6.0** and **v0.7.0**), and so is
+[S3](#s3-piece-square-tables) (piece-square tables, to be released with
+S4). [S4](#s4-uci-and-time-management--release-v080-with-s3) (UCI and time
+management) is next.
 
 ## How we work
 
@@ -436,7 +438,7 @@ to 560 M nodes and was dropped; and the first MVV-LVA version used a
 fixed-size buffer that could not hold a long pseudo-legal list, which a
 test now pins. Measurements in `docs/PROGRESS.md`.
 
-#### S3: Piece-square tables → release **v0.8.0**
+#### S3: Piece-square tables
 
 Planned with the author on 2026-12-17 (D36). The evaluation counts only
 material, so the engine can't tell a knight in the centre from one in the
@@ -459,21 +461,40 @@ tables give each piece a bonus or penalty for the square it stands on.
    0.255 s a position, so depth 6 stays). With the option off, `bench` still
    gives 73,652,489. The match against `v0.7.0`: 194 wins, 4 losses, 2 draws
    (97.5 %), +636 ± 198 Elo; at that score the Elo figure is very imprecise.
-2. **Release v0.8.0** (Sonnet).
+2. **Release:** postponed (2026-12-17). S3 is released together with S4 as
+   **v0.8.0**, so the engine's next release also handles the clock.
 3. *Optional, decided after step 1:* **tapered evaluation**: a middlegame
    and an endgame table for every piece (for example PeSTO's), blended by
    how much material is left, with its own option.
 
+#### S4: UCI and time management → release **v0.8.0** (with S3)
+
+Planned with the author on 2026-12-17 (D37). Today `go` reads only `depth`,
+the search runs on the thread that reads commands, and it can't stop early:
+`stop` and `isready` wait until it finishes, and `go infinite`, `movetime`
+and the clock are ignored. GUIs such as En Croissant then seem to freeze.
+Threads are new to the engine, so S4 comes in small steps, each explained
+to the author before anything is pushed:
+
+1. **A search that can stop early** (Opus; D37), still on one thread. Every
+   2,048 nodes the search checks whether to stop; an interrupted depth is
+   thrown away and the last completed depth answers. Brings `go movetime`
+   and `go nodes`.
+2. **The search on its own thread** (Opus; D37). The main thread keeps
+   reading commands: `stop` interrupts, `isready` answers at once, `quit`
+   stops cleanly, `go infinite` searches until `stop`.
+3. **Time management:** `wtime`, `btime`, `winc`, `binc` and `movestogo`
+   become a time budget for each move, with a soft limit (don't start a
+   new depth) and a hard limit (stop now). Model decided when it starts.
+4. **Release v0.8.0** with S3 and S4 (Sonnet).
+
 #### Later search milestones
 
 The remaining search and evaluation features (D18), with piece-square
-tables as S3 (above), the clock as S4 and analysis as S5 (decided
-2026-12-16):
+tables as S3 and the clock as S4 (both above), and analysis as S5
+(decided 2026-12-16):
 
-1. **S4:** Iterative deepening with time management (`wtime`, `btime`, `winc`,
-   `binc`, `movestogo`, `movetime`); the search on its own thread so `stop`
-   and `isready` answer while it thinks. This also brings `go infinite`.
-2. **S5: Analysis** (added 2026-12-16). What GUIs with an analysis view
+1. **S5: Analysis** (added 2026-12-16). What GUIs with an analysis view
    (En Croissant, Nibbler, Arena) use, on top of S4's `go infinite` and
    `stop`:
    - the `MultiPV` option: the best N moves, each with its exact score and
