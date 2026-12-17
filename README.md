@@ -42,7 +42,8 @@ from about 2008 or later (POPCNT).
   Slider attacks by magic bitboards, or PEXT in an opt-in build.
 - **UCI**: `uci`, `isready`, `ucinewgame`, `position`, `go`, `stop`, `quit`,
   `setoption` (options `Seed`, `AlphaBeta`, `Hash`, `Clear Hash`, `KeepHash`, `RandomTies`, `Quiescence`).
-- **Search**: alpha-beta to a fixed depth (`go depth N`, 6 by default),
+- **Search**: alpha-beta to a depth (`go depth N`, 6 by default), or until a
+  node or time limit (`go nodes N`, `go movetime MS`),
   reached by iterative deepening with an `info` line and planned line per depth,
   material evaluation, checkmate, stalemate, repetition and the 50-move rule,
   with a 16 MB transposition table (`Hash`), captures ordered by MVV-LVA,

@@ -5,14 +5,17 @@
 //! [`Command`] and executed by [`Uci`], which writes its answers to any
 //! [`Write`], so tests can check the exact output without a real stdin.
 //!
-//! There is one thread for now. Once a search exists, it will run on its own
-//! thread so that `stop` can interrupt it, as in Stockfish.
+//! There is one thread for now. The search can already stop early, at a
+//! node or time limit or when a shared flag is set (D37); in roadmap S4
+//! step 2 it moves to its own thread, and `stop` will set that flag.
 
 pub mod bench;
 pub mod command;
 mod debug;
 
 use std::io::{self, BufRead, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::config::{EngineConfig, OptionError};
@@ -20,7 +23,7 @@ use crate::eval::Score;
 use crate::movegen::legal_moves;
 use crate::position::{Position, DEFAULT_FEN};
 use crate::search::tt::TranspositionTable;
-use crate::search::{mate_in, search, search_with_info, DepthInfo};
+use crate::search::{mate_in, search, search_limited, DepthInfo, Limits, MAX_DEPTH};
 use crate::types::{Move, Side};
 
 pub use command::{parse, Command, StartingPosition};
@@ -31,8 +34,9 @@ const ENGINE_AUTHOR: &str = "Tym Drogin";
 /// The search depth of a `go` without `depth`, and of the engine's moves in
 /// `play`: 6 half-moves (D34). With iterative deepening and the
 /// transposition table, depth 6 takes about a tenth of a second a move on
-/// the bench positions in a release build. Time management is planned next
-/// (roadmap).
+/// the bench positions in a release build. A `go` with `nodes` or
+/// `movetime` but no `depth` searches until its limit instead. Time
+/// management is planned next (roadmap S4).
 pub const DEFAULT_GO_DEPTH: u8 = 6;
 
 /// What the engine remembers between commands.
@@ -55,6 +59,10 @@ pub struct Uci {
     /// and the `Clear Hash` button wipe it; `setoption name Hash` replaces
     /// it with an empty one of the new size.
     pub table: Option<TranspositionTable>,
+    /// The flag that stops a search (D37), lent to each search. Nothing
+    /// sets it yet: in roadmap S4 step 2, `stop` and `quit` will, from the
+    /// thread that reads commands while the search runs on its own.
+    pub interrupt: Arc<AtomicBool>,
 }
 
 impl Default for Uci {
@@ -66,6 +74,7 @@ impl Default for Uci {
             rng: new_rng(0),
             game: None,
             table: TranspositionTable::new(EngineConfig::default().hash_megabytes),
+            interrupt: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -138,20 +147,41 @@ impl Uci {
                     }
                 }
             }
-            Command::Go { depth } => {
-                let depth = depth.unwrap_or(DEFAULT_GO_DEPTH).max(1);
+            Command::Go {
+                depth,
+                nodes,
+                movetime,
+            } => {
                 let start = Instant::now();
+                // A `stop` from before this `go` must not end it. In step 2,
+                // clear the flag here, before the search thread starts, not
+                // on that thread: a `stop` sent right after `go` would be
+                // lost if the thread cleared it after it was set.
+                self.interrupt.store(false, Ordering::Relaxed);
+                let max_depth = match (depth, nodes, movetime) {
+                    (Some(depth), _, _) => depth,
+                    (None, None, None) => DEFAULT_GO_DEPTH,
+                    _ => MAX_DEPTH, // Until the node or time limit.
+                };
+                let limits = Limits {
+                    max_depth: max_depth.max(1),
+                    max_nodes: nodes,
+                    // Computed once, at `go`. A `movetime` too large for
+                    // the clock means no deadline.
+                    deadline: movetime.and_then(|ms| start.checked_add(Duration::from_millis(ms))),
+                };
                 self.prepare_table_for_move();
                 // One `info` line per finished depth, written as soon as
                 // it is known; the first write error is kept and returned.
                 let mut written = Ok(());
-                let result = search_with_info(
+                let result = search_limited(
                     &self.position,
                     &self.history,
-                    depth,
+                    limits,
                     &self.config,
                     self.table.as_mut(),
                     &mut self.rng,
+                    &self.interrupt,
                     |info| {
                         if written.is_ok() {
                             written = writeln!(out, "{}", info_line(info, start.elapsed()))
@@ -631,5 +661,84 @@ mod tests {
             20,
         );
         assert!(moves.iter().all(|m| *m == first), "{moves:?}");
+    }
+
+    /// The move of the `bestmove` line that ends `out`, checked to be
+    /// legal in `position`.
+    fn legal_bestmove(position: &Position, out: &str) -> String {
+        let best = out
+            .lines()
+            .last()
+            .unwrap()
+            .strip_prefix("bestmove ")
+            .unwrap();
+        assert!(
+            legal_moves(position).iter().any(|m| m.to_uci() == best),
+            "{out}"
+        );
+        best.to_string()
+    }
+
+    #[test]
+    fn go_nodes_and_go_movetime_play_a_legal_move() {
+        for go in [
+            "go nodes 20000",
+            "go movetime 50",
+            "go nodes 5000 movetime 10000",
+        ] {
+            let (uci, out) = run_lines(&["position startpos moves e2e4 e7e5", go]);
+            legal_bestmove(&uci.position, &out);
+            assert!(out.starts_with("info depth 1 "), "{go}: {out}");
+        }
+    }
+
+    #[test]
+    fn the_smallest_limits_still_play_a_legal_move() {
+        // One node can't finish depth 1: no `info` line, just a move.
+        let (uci, out) = run_lines(&["position startpos", "go nodes 1"]);
+        legal_bestmove(&uci.position, &out);
+        assert_eq!(out.lines().count(), 1, "{out}");
+        let (uci, out) = run_lines(&["position startpos", "go movetime 0"]);
+        legal_bestmove(&uci.position, &out);
+    }
+
+    #[test]
+    fn the_first_limit_reached_wins() {
+        // The depth comes first.
+        let (_, out) = run_lines(&["position startpos", "go depth 2 nodes 100000000"]);
+        let last_info = out.lines().rev().nth(1).unwrap();
+        assert_eq!(field(last_info, "depth"), 2, "{out}");
+        // The node limit comes first: the search stops before depth 30.
+        let (uci, out) = run_lines(&["position startpos", "go depth 30 nodes 3000"]);
+        legal_bestmove(&uci.position, &out);
+        let last_info = out.lines().rev().nth(1).unwrap();
+        assert!(field(last_info, "depth") < 30, "{out}");
+        assert!(field(last_info, "nodes") <= 3000, "{out}");
+    }
+
+    #[test]
+    fn a_node_limit_without_depth_searches_past_the_default_depth() {
+        let (_, out) = run_lines(&[
+            "position fen 4k3/8/8/8/8/8/8/3QK3 w - - 0 1",
+            "go nodes 2000000",
+        ]);
+        let deepest = out
+            .lines()
+            .filter(|l| l.starts_with("info"))
+            .map(|l| field(l, "depth"))
+            .max();
+        assert!(deepest.unwrap() > u64::from(DEFAULT_GO_DEPTH), "{out}");
+    }
+
+    #[test]
+    fn go_clears_a_stale_interrupt() {
+        // A flag left set (in step 2, by a `stop` after the last search
+        // ended) must not cut the next search short.
+        let mut uci = Uci::default();
+        uci.interrupt.store(true, Ordering::Relaxed);
+        let mut out = Vec::new();
+        uci.handle_line("go depth 3", &mut out).unwrap();
+        let out = String::from_utf8(out).unwrap();
+        assert!(out.contains("info depth 3 "), "{out}");
     }
 }

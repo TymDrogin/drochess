@@ -1,6 +1,8 @@
 //! Turning one line of UCI input into a [`Command`]. Parsing is a pure
 //! function, kept apart from executing, so it can be tested on strings.
 
+use std::str::FromStr;
+
 use crate::types::Side;
 
 /// The start of a `position` command: which position the moves start from.
@@ -36,15 +38,20 @@ pub enum Command {
         /// The new value; `None` for button options, which have none.
         value: Option<String>,
     },
-    /// `go [depth N]`. The clock arguments (`wtime`, `movetime` and the
-    /// rest) are ignored: the search runs to a fixed depth. Time management
-    /// is planned next (roadmap).
+    /// `go [depth N] [nodes N] [movetime MS]`, in any order. The search
+    /// stops at the first limit reached. The clock arguments (`wtime`,
+    /// `btime` and the rest) and `infinite` are ignored for now: time
+    /// management comes later in roadmap S4.
     Go {
-        /// How many moves deep to search; `None` means the default depth.
+        /// How many moves deep to search.
         depth: Option<u8>,
+        /// How many nodes to search.
+        nodes: Option<u64>,
+        /// How long to search, in milliseconds.
+        movetime: Option<u64>,
     },
-    /// `stop`: end the search now. The search is not interruptible yet, so
-    /// this does nothing.
+    /// `stop`: end the search now. The search runs on the thread that reads
+    /// the commands until roadmap S4 step 2, so this does nothing yet.
     Stop,
     /// `quit`: exit the program.
     Quit,
@@ -93,12 +100,20 @@ fn parse_go(tokens: &[&str]) -> Option<Command> {
     if tokens.first() == Some(&"perft") {
         return parse_depth(tokens.get(1).copied());
     }
-    // `depth` may come anywhere among the arguments; a bad value is ignored.
-    let depth = tokens
+    Some(Command::Go {
+        depth: go_value(tokens, "depth"),
+        nodes: go_value(tokens, "nodes"),
+        movetime: go_value(tokens, "movetime"),
+    })
+}
+
+/// The value after the `go` argument `name`, which may come anywhere among
+/// the arguments; `None` when it is missing or its value is bad.
+fn go_value<T: FromStr>(tokens: &[&str], name: &str) -> Option<T> {
+    tokens
         .windows(2)
-        .find(|pair| pair[0] == "depth")
-        .and_then(|pair| pair[1].parse().ok());
-    Some(Command::Go { depth })
+        .find(|pair| pair[0] == name)
+        .and_then(|pair| pair[1].parse().ok())
 }
 
 fn parse_depth(token: Option<&str>) -> Option<Command> {
@@ -145,18 +160,41 @@ mod tests {
         assert_eq!(parse("uci"), Some(Command::Uci));
         assert_eq!(parse("  isready  "), Some(Command::IsReady));
         assert_eq!(parse("ucinewgame"), Some(Command::UciNewGame));
-        assert_eq!(
-            parse("go wtime 1000 btime 1000"),
-            Some(Command::Go { depth: None })
-        );
-        assert_eq!(parse("go"), Some(Command::Go { depth: None }));
-        assert_eq!(
-            parse("go wtime 1000 depth 5"),
-            Some(Command::Go { depth: Some(5) })
-        );
-        assert_eq!(parse("go depth x"), Some(Command::Go { depth: None }));
         assert_eq!(parse("stop"), Some(Command::Stop));
         assert_eq!(parse("quit"), Some(Command::Quit));
+    }
+
+    /// A `go` command with these limits.
+    fn go(depth: Option<u8>, nodes: Option<u64>, movetime: Option<u64>) -> Option<Command> {
+        Some(Command::Go {
+            depth,
+            nodes,
+            movetime,
+        })
+    }
+
+    #[test]
+    fn go_limits_come_in_any_order() {
+        assert_eq!(parse("go"), go(None, None, None));
+        assert_eq!(parse("go wtime 1000 btime 1000"), go(None, None, None));
+        assert_eq!(parse("go infinite"), go(None, None, None));
+        assert_eq!(parse("go wtime 1000 depth 5"), go(Some(5), None, None));
+        assert_eq!(parse("go nodes 5000"), go(None, Some(5000), None));
+        assert_eq!(parse("go movetime 250"), go(None, None, Some(250)));
+        assert_eq!(
+            parse("go movetime 250 wtime 9 nodes 70000 depth 8"),
+            go(Some(8), Some(70_000), Some(250))
+        );
+    }
+
+    #[test]
+    fn bad_go_values_are_ignored() {
+        assert_eq!(parse("go depth x"), go(None, None, None));
+        assert_eq!(parse("go depth 300"), go(None, None, None));
+        assert_eq!(parse("go nodes -5 depth 3"), go(Some(3), None, None));
+        assert_eq!(parse("go movetime 1.5"), go(None, None, None));
+        assert_eq!(parse("go nodes"), go(None, None, None));
+        assert_eq!(parse("go movetime 0 nodes 1"), go(None, Some(1), Some(0)));
     }
 
     #[test]

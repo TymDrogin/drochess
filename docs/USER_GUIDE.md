@@ -168,12 +168,15 @@ These are the standard commands a GUI sends. Drochess supports:
 | `position startpos [moves …]` | Sets the starting position, then plays the moves, written like `e2e4`, `e1g1` (castling) or `e7e8q` (promotion) |
 | `position fen <fen> [moves …]` | The same, from a FEN string |
 | `setoption name <name> value <value>` | Changes an option (section 6) |
-| `go [depth N]` | Searches `N` half-moves deep (6 if left out) and prints `bestmove`. Clock arguments such as `wtime` are accepted and ignored |
-| `stop` | Accepted; does nothing yet, since a search is short and can't be interrupted |
+| `go [depth N] [nodes N] [movetime MS]` | Searches and prints `bestmove`. `depth`: `N` half-moves deep; `nodes`: stop after `N` positions; `movetime`: stop after `MS` milliseconds. Any order; with several, the first limit reached stops it. With none, depth 6; with `nodes` or `movetime` but no `depth`, as deep as the limit allows. Clock arguments such as `wtime`, and `infinite`, are accepted and ignored for now |
+| `stop` | Accepted; does nothing yet, since the search runs on the same thread that reads commands (it moves to its own thread in the next step of roadmap S4) |
 | `quit` | Exits |
 
 It searches 1 half-move deep, then 2, and so on up to `N` (iterative
-deepening), and prints one `info` line after each depth, then `bestmove`:
+deepening), and prints one `info` line after each depth, then `bestmove`.
+When `nodes` or `movetime` stops it in the middle of a depth, that depth is
+thrown away: the move and score come from the last depth it finished, and
+if it stopped before finishing depth 1 it still plays a legal move:
 
 ```text
 info depth 5 score cp 100 nodes 377137 time 29 nps 12887009 pv b7b6 f1c4 c8b7 a2a3 b7e4
