@@ -14,8 +14,9 @@ begun: [S1](#s1-iterative-deepening-and-a-transposition-table--release-v060)
 and [S2](#s2-quiescence-search-and-mvv-lva--release-v070) are done
 (releases **v0.6.0** and **v0.7.0**), and so is
 [S3](#s3-piece-square-tables) (piece-square tables, to be released with
-S4). [S4](#s4-uci-and-time-management--release-v080-with-s3) (UCI and time
-management) is next.
+S4). [S4](#s4-uci-and-time-management--release-v071-with-s3) (UCI and time
+management, release **v0.7.1**) is in progress, then
+[T1](#t1-tests-and-tooling--release-v072) (tests and tooling, **v0.7.2**).
 
 ## How we work
 
@@ -462,12 +463,12 @@ tables give each piece a bonus or penalty for the square it stands on.
    gives 73,652,489. The match against `v0.7.0`: 194 wins, 4 losses, 2 draws
    (97.5 %), +636 ± 198 Elo; at that score the Elo figure is very imprecise.
 2. **Release:** postponed (2026-12-17). S3 is released together with S4 as
-   **v0.8.0**, so the engine's next release also handles the clock.
+   **v0.7.1**, so the engine's next release also handles the clock.
 3. *Optional, decided after step 1:* **tapered evaluation**: a middlegame
    and an endgame table for every piece (for example PeSTO's), blended by
    how much material is left, with its own option.
 
-#### S4: UCI and time management → release **v0.8.0** (with S3)
+#### S4: UCI and time management → release **v0.7.1** (with S3)
 
 Planned with the author on 2026-12-17 (D37). Today `go` reads only `depth`,
 the search runs on the thread that reads commands, and it can't stop early:
@@ -489,7 +490,34 @@ to the author before anything is pushed:
 3. **Time management:** `wtime`, `btime`, `winc`, `binc` and `movestogo`
    become a time budget for each move, with a soft limit (don't start a
    new depth) and a hard limit (stop now). Model decided when it starts.
-4. **Release v0.8.0** with S3 and S4 (Sonnet).
+4. **Release v0.7.1** with S3 and S4 (Sonnet). Its match is played at
+   equal time on the clock, not at equal depth.
+
+Versions are bumped in smaller steps from here (decided 2026-12-17, D27):
+the S3 and S4 release is **v0.7.1**, not v0.8.0.
+
+#### T1: Tests and tooling → release **v0.7.2**
+
+Planned with the author on 2026-12-17, to start after S4. Each step is
+small; where it fits, a step's docs ride in its own pull request.
+
+1. **Slow tests in CI:** the `#[ignore]` tests (deep perft and the `bench`
+   node counts) run in a release build on every pull request, so they no
+   longer depend on someone remembering them.
+2. **Rust 2024 edition and a pinned toolchain:** `edition = "2024"` and a
+   `rust-toolchain.toml` with the current stable Rust, so CI, cloud
+   sessions and the author's PC build with the same compiler.
+3. **SPRT matches:** `scripts/match.py` plays until the result is
+   statistically clear (fastchess's SPRT) instead of a fixed 200 games:
+   big changes settle in few games, small ones get as many as they need.
+4. **Steady speed numbers:** `scripts/measure.py` timings run on the
+   author's PC, which is steadier than the cloud machines (±7–12 %), once
+   cloud sessions can reach it through Remote Control.
+5. **Release v0.7.2.**
+
+After T1, as its own step: **killers and history** (better order for
+quiet moves, so the search cuts more branches again), the first change
+judged by an SPRT match at equal time.
 
 #### Later search milestones
 

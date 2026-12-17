@@ -69,7 +69,7 @@ rather than deleting it.
 | # | Decision | Why |
 |---|---|---|
 | D26 | **One task = one `task/<name>` branch in its own git worktree** (`.claude/worktrees/<name>`). The branch is pushed and opened as a pull request into `dev`. The author reviews and merges it on GitHub. | Every change is reviewed and isolated, and can be thrown away cheaply. |
-| D27 | **`v0.1.0` marks the engine as written by hand** by its author, before the rework (GitHub release `v0.1.0`). Later milestones bump the version. | Remember the original and see the progress. |
+| D27 | **`v0.1.0` marks the engine as written by hand** by its author, before the rework (GitHub release `v0.1.0`). Later milestones bump the version. | Remember the original and see the progress. Changed 2026-12-17: versions go up in smaller steps; the S3 and S4 release is `v0.7.1` (not `v0.8.0`) and the tests-and-tooling milestone T1 is `v0.7.2`. |
 
 ## Documentation
 
