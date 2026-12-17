@@ -53,7 +53,7 @@ fn main() -> io::Result<ExitCode> {
                 },
                 None => return Ok(usage_error("perft needs a depth")),
             };
-            Uci::default().execute(Command::Perft(depth), &mut io::stdout().lock())?;
+            Uci::default().execute(Command::Perft(depth))?;
             Ok(ExitCode::SUCCESS)
         }
         Some(word) => Ok(usage_error(&format!("unknown command: {word}"))),

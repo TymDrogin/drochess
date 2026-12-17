@@ -38,10 +38,11 @@ pub enum Command {
         /// The new value; `None` for button options, which have none.
         value: Option<String>,
     },
-    /// `go [depth N] [nodes N] [movetime MS]`, in any order. The search
-    /// stops at the first limit reached. The clock arguments (`wtime`,
-    /// `btime` and the rest) and `infinite` are ignored for now: time
-    /// management comes later in roadmap S4.
+    /// `go [depth N] [nodes N] [movetime MS] [infinite]`, in any order.
+    /// The search stops at the first limit reached; after `infinite` it
+    /// answers only once `stop` or `quit` comes. The clock arguments
+    /// (`wtime`, `btime` and the rest) are ignored for now: time management
+    /// comes later in roadmap S4.
     Go {
         /// How many moves deep to search.
         depth: Option<u8>,
@@ -49,9 +50,10 @@ pub enum Command {
         nodes: Option<u64>,
         /// How long to search, in milliseconds.
         movetime: Option<u64>,
+        /// `infinite`: search until `stop`.
+        infinite: bool,
     },
-    /// `stop`: end the search now. The search runs on the thread that reads
-    /// the commands until roadmap S4 step 2, so this does nothing yet.
+    /// `stop`: end the search now; it answers with its `bestmove`.
     Stop,
     /// `quit`: exit the program.
     Quit,
@@ -104,6 +106,7 @@ fn parse_go(tokens: &[&str]) -> Option<Command> {
         depth: go_value(tokens, "depth"),
         nodes: go_value(tokens, "nodes"),
         movetime: go_value(tokens, "movetime"),
+        infinite: tokens.contains(&"infinite"),
     })
 }
 
@@ -170,14 +173,29 @@ mod tests {
             depth,
             nodes,
             movetime,
+            infinite: false,
         })
+    }
+
+    #[test]
+    fn go_infinite() {
+        let infinite = |depth| {
+            Some(Command::Go {
+                depth,
+                nodes: None,
+                movetime: None,
+                infinite: true,
+            })
+        };
+        assert_eq!(parse("go infinite"), infinite(None));
+        assert_eq!(parse("go depth 3 infinite"), infinite(Some(3)));
+        assert_eq!(parse("go infinite wtime 1000"), infinite(None));
     }
 
     #[test]
     fn go_limits_come_in_any_order() {
         assert_eq!(parse("go"), go(None, None, None));
         assert_eq!(parse("go wtime 1000 btime 1000"), go(None, None, None));
-        assert_eq!(parse("go infinite"), go(None, None, None));
         assert_eq!(parse("go wtime 1000 depth 5"), go(Some(5), None, None));
         assert_eq!(parse("go nodes 5000"), go(None, Some(5000), None));
         assert_eq!(parse("go movetime 250"), go(None, None, Some(250)));

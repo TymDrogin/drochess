@@ -3,19 +3,24 @@
 //!
 //! [`run`] reads standard input line by line. Each line is parsed into a
 //! [`Command`] and executed by [`Uci`], which writes its answers to any
-//! [`Write`], so tests can check the exact output without a real stdin.
+//! [`Write`] it was given, so tests can check the exact output without a
+//! real stdin.
 //!
-//! There is one thread for now. The search can already stop early, at a
-//! node or time limit or when a shared flag is set (D37); in roadmap S4
-//! step 2 it moves to its own thread, and `stop` will set that flag.
+//! `go` runs the search on its own thread (D37), so the main thread keeps
+//! reading commands: `isready` is answered at once, `stop` and `quit` set
+//! the flag that stops the search, and every other command first waits for
+//! the search to end. Both threads write whole lines to the same output,
+//! one at a time.
 
 pub mod bench;
 pub mod command;
 mod debug;
 
+use std::fmt::Display;
 use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::config::{EngineConfig, OptionError};
@@ -39,6 +44,11 @@ const ENGINE_AUTHOR: &str = "Tym Drogin";
 /// management is planned next (roadmap S4).
 pub const DEFAULT_GO_DEPTH: u8 = 6;
 
+/// Where the engine writes, shared by the main thread and the search
+/// thread. Whoever writes holds the lock for whole lines, so lines never
+/// mix.
+type Output = Arc<Mutex<Box<dyn Write + Send>>>;
+
 /// What the engine remembers between commands.
 pub struct Uci {
     /// The current position, after the moves of the last `position` command.
@@ -48,7 +58,8 @@ pub struct Uci {
     pub history: Vec<u64>,
     /// The settings changed by `setoption`.
     pub config: EngineConfig,
-    /// Source of the random moves, seeded from `config.seed`.
+    /// Source of the random moves, seeded from `config.seed`. Lent to the
+    /// search thread during a search, like `table`.
     pub rng: fastrand::Rng,
     /// The human's side while a `play` game is running.
     pub game: Option<Side>,
@@ -58,15 +69,68 @@ pub struct Uci {
     /// searched for one move often come up again on the next. `ucinewgame`
     /// and the `Clear Hash` button wipe it; `setoption name Hash` replaces
     /// it with an empty one of the new size.
+    ///
+    /// During a search the search thread owns it (D37): it is moved there
+    /// at `go` and comes back when the search ends, so only one thread ever
+    /// uses it, and it needs no lock.
     pub table: Option<TranspositionTable>,
-    /// The flag that stops a search (D37), lent to each search. Nothing
-    /// sets it yet: in roadmap S4 step 2, `stop` and `quit` will, from the
-    /// thread that reads commands while the search runs on its own.
+    /// The flag that stops a search (D37): set by `stop` and `quit`, and
+    /// checked by the search every 2,048 nodes.
     pub interrupt: Arc<AtomicBool>,
+    /// Where the answers go.
+    out: Output,
+    /// The search running on its own thread, if any.
+    search: Option<RunningSearch>,
+}
+
+/// A search running on its own thread.
+struct RunningSearch {
+    /// Gives back the table and the random number generator when the
+    /// search ends.
+    handle: JoinHandle<Returned>,
+    /// `go infinite`: it answers only after `stop` or `quit`.
+    infinite: bool,
+}
+
+/// What the search thread hands back when it ends.
+struct Returned {
+    table: Option<TranspositionTable>,
+    rng: fastrand::Rng,
+    /// The first error writing its output, if any.
+    written: io::Result<()>,
+}
+
+/// Everything a search thread needs, copied from the engine at `go`.
+struct SearchJob {
+    position: Position,
+    history: Vec<u64>,
+    config: EngineConfig,
+    limits: Limits,
+    infinite: bool,
+    /// When `go` came, for the `time` of the `info` lines.
+    start: Instant,
 }
 
 impl Default for Uci {
+    /// An engine that writes to standard output.
     fn default() -> Self {
+        Self::new(io::stdout())
+    }
+}
+
+impl Drop for Uci {
+    /// Never leaves a search thread behind: stops it, lets it print its
+    /// `bestmove`, and waits for it.
+    fn drop(&mut self) {
+        if !thread::panicking() {
+            let _ = self.stop_search();
+        }
+    }
+}
+
+impl Uci {
+    /// An engine that writes its answers to `out`.
+    pub fn new(out: impl Write + Send + 'static) -> Self {
         Self {
             position: start_position(),
             history: Vec::new(),
@@ -75,27 +139,60 @@ impl Default for Uci {
             game: None,
             table: TranspositionTable::new(EngineConfig::default().hash_megabytes),
             interrupt: Arc::new(AtomicBool::new(false)),
+            out: Arc::new(Mutex::new(Box::new(out))),
+            search: None,
         }
     }
-}
 
-impl Uci {
     /// Handles one line of input. During a `play` game, a line that is not
     /// a command is read as the human's move. Returns `false` on `quit`.
-    pub fn handle_line(&mut self, line: &str, out: &mut impl Write) -> io::Result<bool> {
+    pub fn handle_line(&mut self, line: &str) -> io::Result<bool> {
         match parse(line) {
-            Some(command) => self.execute(command, out),
+            Some(command) => self.execute(command),
             None if self.game.is_some() && !line.trim().is_empty() => {
-                self.play_move(line.trim(), out)?;
+                self.end_search_before_command()?;
+                let out = Arc::clone(&self.out);
+                self.play_move(line.trim(), &mut *lock(&out))?;
                 Ok(true)
             }
             None => Ok(true),
         }
     }
 
-    /// Executes one command and writes the answer to `out`. Returns `false`
-    /// when the engine should exit (`quit`).
-    pub fn execute(&mut self, command: Command, out: &mut impl Write) -> io::Result<bool> {
+    /// Executes one command and writes the answer. Returns `false` when
+    /// the engine should exit (`quit`).
+    pub fn execute(&mut self, command: Command) -> io::Result<bool> {
+        // The commands that don't wait for a running search (D37).
+        match command {
+            Command::IsReady => {
+                say(&self.out, "readyok")?;
+                return Ok(true);
+            }
+            Command::Stop => {
+                self.stop_search()?;
+                return Ok(true);
+            }
+            Command::Quit => {
+                self.stop_search()?;
+                return Ok(false);
+            }
+            _ => {}
+        }
+        self.end_search_before_command()?;
+        if let Command::Go {
+            depth,
+            nodes,
+            movetime,
+            infinite,
+        } = command
+        {
+            self.start_search(depth, nodes, movetime, infinite);
+            return Ok(true);
+        }
+        // No search runs now, so this thread can hold the output for the
+        // whole command.
+        let out = Arc::clone(&self.out);
+        let out = &mut *lock(&out);
         match command {
             Command::Uci => {
                 writeln!(out, "id name {ENGINE_NAME} {}", env!("CARGO_PKG_VERSION"))?;
@@ -105,7 +202,6 @@ impl Uci {
                 }
                 writeln!(out, "uciok")?;
             }
-            Command::IsReady => writeln!(out, "readyok")?,
             Command::UciNewGame => {
                 self.position = start_position();
                 self.history.clear();
@@ -147,61 +243,8 @@ impl Uci {
                     }
                 }
             }
-            Command::Go {
-                depth,
-                nodes,
-                movetime,
-            } => {
-                let start = Instant::now();
-                // A `stop` from before this `go` must not end it. In step 2,
-                // clear the flag here, before the search thread starts, not
-                // on that thread: a `stop` sent right after `go` would be
-                // lost if the thread cleared it after it was set.
-                self.interrupt.store(false, Ordering::Relaxed);
-                let max_depth = match (depth, nodes, movetime) {
-                    (Some(depth), _, _) => depth,
-                    (None, None, None) => DEFAULT_GO_DEPTH,
-                    _ => MAX_DEPTH, // Until the node or time limit.
-                };
-                let limits = Limits {
-                    max_depth: max_depth.max(1),
-                    max_nodes: nodes,
-                    // Computed once, at `go`. A `movetime` too large for
-                    // the clock means no deadline.
-                    deadline: movetime.and_then(|ms| start.checked_add(Duration::from_millis(ms))),
-                };
-                self.prepare_table_for_move();
-                // One `info` line per finished depth, written as soon as
-                // it is known; the first write error is kept and returned.
-                let mut written = Ok(());
-                let result = search_limited(
-                    &self.position,
-                    &self.history,
-                    limits,
-                    &self.config,
-                    self.table.as_mut(),
-                    &mut self.rng,
-                    &self.interrupt,
-                    |info| {
-                        if written.is_ok() {
-                            written = writeln!(out, "{}", info_line(info, start.elapsed()))
-                                .and_then(|()| out.flush());
-                        }
-                    },
-                );
-                written?;
-                let Some(best) = result.best_move else {
-                    // No legal move: depth 0 and the null move `0000`, as
-                    // in Stockfish.
-                    writeln!(out, "info depth 0 score {}", score_text(result.score))?;
-                    writeln!(out, "bestmove 0000")?;
-                    out.flush()?;
-                    return Ok(true);
-                };
-                writeln!(out, "bestmove {}", best.to_uci())?;
-            }
-            Command::Stop => {}
-            Command::Quit => return Ok(false),
+            // Handled above.
+            Command::IsReady | Command::Stop | Command::Quit | Command::Go { .. } => {}
             Command::Display => self.display(out)?,
             Command::Perft(depth) => self.perft(depth, out)?,
             Command::Play(human) => self.start_game(human, out)?,
@@ -215,6 +258,98 @@ impl Uci {
         }
         out.flush()?;
         Ok(true)
+    }
+
+    /// `go`: starts the search on its own thread (D37), with copies of the
+    /// position, history and settings, and the table and random number
+    /// generator moved there until it ends.
+    fn start_search(
+        &mut self,
+        depth: Option<u8>,
+        nodes: Option<u64>,
+        movetime: Option<u64>,
+        infinite: bool,
+    ) {
+        let start = Instant::now();
+        // A `stop` from before this `go` must not end it. Cleared here,
+        // before the thread starts, not on it: a `stop` sent right after
+        // `go` would be lost if the thread cleared the flag after it was
+        // set.
+        self.interrupt.store(false, Ordering::Relaxed);
+        let max_depth = match depth {
+            Some(depth) => depth,
+            None if nodes.is_some() || movetime.is_some() || infinite => MAX_DEPTH,
+            None => DEFAULT_GO_DEPTH,
+        };
+        let limits = Limits {
+            max_depth: max_depth.max(1),
+            max_nodes: nodes,
+            // Computed once, at `go`. A `movetime` too large for the clock
+            // means no deadline.
+            deadline: movetime.and_then(|ms| start.checked_add(Duration::from_millis(ms))),
+        };
+        self.prepare_table_for_move();
+        let job = SearchJob {
+            position: self.position,
+            history: self.history.clone(),
+            config: self.config.clone(),
+            limits,
+            infinite,
+            start,
+        };
+        let mut table = self.table.take();
+        // A stand-in until the search gives the real one back. Never used:
+        // every command that needs it waits for the search first.
+        let mut rng = std::mem::replace(&mut self.rng, fastrand::Rng::with_seed(0));
+        let out = Arc::clone(&self.out);
+        let interrupt = Arc::clone(&self.interrupt);
+        let handle = thread::spawn(move || {
+            let written = think(&job, table.as_mut(), &mut rng, &interrupt, &out);
+            Returned {
+                table,
+                rng,
+                written,
+            }
+        });
+        self.search = Some(RunningSearch { handle, infinite });
+    }
+
+    /// Before a command that needs the engine to itself: waits for the
+    /// search to end, or stops it first if it is `go infinite`, which
+    /// would never end and leave the engine frozen (D37).
+    fn end_search_before_command(&mut self) -> io::Result<()> {
+        if self.search.as_ref().is_some_and(|search| search.infinite) {
+            self.stop_search()
+        } else {
+            self.wait_for_search()
+        }
+    }
+
+    /// `stop`: sets the flag, wakes the search thread in case a finished
+    /// `go infinite` is waiting for it, and waits for its `bestmove`.
+    fn stop_search(&mut self) -> io::Result<()> {
+        if let Some(search) = &self.search {
+            self.interrupt.store(true, Ordering::Relaxed);
+            search.handle.thread().unpark();
+        }
+        self.wait_for_search()
+    }
+
+    /// Waits for the search thread to end and takes back the table and the
+    /// random number generator. A panic on that thread is raised again
+    /// here, so the engine never goes on with a lost table; an error
+    /// writing its output is returned.
+    fn wait_for_search(&mut self) -> io::Result<()> {
+        let Some(search) = self.search.take() else {
+            return Ok(());
+        };
+        let returned = search
+            .handle
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        self.table = returned.table;
+        self.rng = returned.rng;
+        returned.written
     }
 
     /// The engine's move in `play` games: a search at the default depth,
@@ -248,6 +383,65 @@ impl Uci {
     }
 }
 
+/// The search thread's work: searches, writes an `info` line per finished
+/// depth as soon as it is known, then `bestmove`. After `go infinite`,
+/// UCI forbids `bestmove` before `stop` or `quit`, so a search that ends
+/// first waits for the flag. Returns the first write error, after which
+/// nothing more is written.
+fn think(
+    job: &SearchJob,
+    table: Option<&mut TranspositionTable>,
+    rng: &mut fastrand::Rng,
+    interrupt: &AtomicBool,
+    out: &Output,
+) -> io::Result<()> {
+    let mut written = Ok(());
+    let result = search_limited(
+        &job.position,
+        &job.history,
+        job.limits,
+        &job.config,
+        table,
+        rng,
+        interrupt,
+        |info| {
+            if written.is_ok() {
+                written = say(out, info_line(info, job.start.elapsed()));
+            }
+        },
+    );
+    written?;
+    if result.best_move.is_none() {
+        // No legal move: depth 0 and the null move `0000`, as in Stockfish.
+        say(
+            out,
+            format!("info depth 0 score {}", score_text(result.score)),
+        )?;
+    }
+    // `stop` sets the flag, then wakes this thread; the loop also covers
+    // the wake-ups `park` may have for no reason.
+    while job.infinite && !interrupt.load(Ordering::Relaxed) {
+        thread::park();
+    }
+    match result.best_move {
+        Some(best) => say(out, format!("bestmove {}", best.to_uci())),
+        None => say(out, "bestmove 0000"),
+    }
+}
+
+/// Locks the output. A thread that panicked while holding it doesn't make
+/// it unusable: the panic itself is raised by `wait_for_search`.
+fn lock(out: &Output) -> MutexGuard<'_, Box<dyn Write + Send>> {
+    out.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Writes one whole line and flushes it, holding the output meanwhile.
+fn say(out: &Output, line: impl Display) -> io::Result<()> {
+    let mut out = lock(out);
+    writeln!(out, "{line}")?;
+    out.flush()
+}
+
 /// The UCI `info` line a GUI shows while the engine thinks, one per
 /// finished depth: the depth, the score, the nodes and the time in
 /// milliseconds since `go`, nodes per second, and the principal variation
@@ -277,14 +471,13 @@ fn score_text(score: Score) -> String {
 /// Reads UCI commands from standard input until `quit` or end of input.
 pub fn run() -> io::Result<()> {
     let mut uci = Uci::default();
-    let stdout = io::stdout();
-    let mut out = stdout.lock();
     for line in io::stdin().lock().lines() {
-        if !uci.handle_line(&line?, &mut out)? {
-            break;
+        if !uci.handle_line(&line?)? {
+            return Ok(());
         }
     }
-    Ok(())
+    // The end of input is a `quit`: the search stops and answers first.
+    uci.stop_search()
 }
 
 /// A random number generator: from a fresh random seed when `seed` is 0,
@@ -337,16 +530,60 @@ fn set_up(start: &StartingPosition, moves: &[String]) -> Result<(Position, Vec<u
 mod tests {
     use super::*;
 
-    /// Runs the lines through a fresh engine; returns its state and output.
+    /// An output both threads can write to, which a test can read.
+    #[derive(Clone, Default)]
+    pub(super) struct SharedBuffer(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for SharedBuffer {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl SharedBuffer {
+        /// Everything written so far.
+        pub(super) fn text(&self) -> String {
+            String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+        }
+
+        /// Waits until the output contains `part`, for at most 10 seconds:
+        /// long only when something is broken.
+        fn wait_for(&self, part: &str) {
+            let start = Instant::now();
+            while !self.text().contains(part) {
+                assert!(start.elapsed() < Duration::from_secs(10), "no {part:?}");
+                thread::sleep(Duration::from_millis(1));
+            }
+        }
+    }
+
+    /// A fresh engine writing to a buffer the test can read.
+    fn engine() -> (Uci, SharedBuffer) {
+        let buffer = SharedBuffer::default();
+        (Uci::new(buffer.clone()), buffer)
+    }
+
+    /// Runs the lines through a fresh engine, waits for the last search to
+    /// end, and returns the engine's state and output.
     pub(super) fn run_lines(lines: &[&str]) -> (Uci, String) {
-        let mut uci = Uci::default();
-        let mut out = Vec::new();
+        let (mut uci, buffer) = engine();
         for line in lines {
-            if !uci.handle_line(line, &mut out).unwrap() {
+            if !uci.handle_line(line).unwrap() {
                 break;
             }
         }
-        (uci, String::from_utf8(out).unwrap())
+        uci.wait_for_search().unwrap();
+        (uci, buffer.text())
+    }
+
+    /// How many `bestmove` lines `out` has.
+    fn bestmove_count(out: &str) -> usize {
+        out.lines().filter(|l| l.starts_with("bestmove ")).count()
     }
 
     #[test]
@@ -585,7 +822,7 @@ mod tests {
     #[test]
     fn the_table_is_16_megabytes_by_default() {
         let (uci, _) = run_lines(&[]);
-        assert_eq!(uci.table.unwrap().len(), 16 * 65_536);
+        assert_eq!(uci.table.as_ref().unwrap().len(), 16 * 65_536);
     }
 
     #[test]
@@ -734,11 +971,103 @@ mod tests {
     fn go_clears_a_stale_interrupt() {
         // A flag left set (in step 2, by a `stop` after the last search
         // ended) must not cut the next search short.
-        let mut uci = Uci::default();
+        let (mut uci, buffer) = engine();
         uci.interrupt.store(true, Ordering::Relaxed);
-        let mut out = Vec::new();
-        uci.handle_line("go depth 3", &mut out).unwrap();
-        let out = String::from_utf8(out).unwrap();
-        assert!(out.contains("info depth 3 "), "{out}");
+        uci.handle_line("go depth 3").unwrap();
+        uci.wait_for_search().unwrap();
+        assert!(buffer.text().contains("info depth 3 "), "{}", buffer.text());
+    }
+
+    #[test]
+    fn isready_is_answered_during_a_search() {
+        // `bestmove` can't come before `stop`, so `readyok` must come first.
+        let (uci, out) = run_lines(&["position startpos", "go infinite", "isready", "stop"]);
+        let lines: Vec<&str> = out.lines().collect();
+        let ready = lines.iter().position(|l| *l == "readyok").unwrap();
+        let best = lines
+            .iter()
+            .position(|l| l.starts_with("bestmove "))
+            .unwrap();
+        assert!(ready < best, "{out}");
+        assert_eq!(bestmove_count(&out), 1, "{out}");
+        legal_bestmove(&uci.position, &out);
+    }
+
+    #[test]
+    fn stop_gives_exactly_one_bestmove() {
+        let (uci, out) = run_lines(&["position startpos", "go infinite", "stop"]);
+        assert_eq!(bestmove_count(&out), 1, "{out}");
+        legal_bestmove(&uci.position, &out);
+        // After a search that has ended, or with none, `stop` prints nothing.
+        let (_, out) = run_lines(&["go depth 2", "stop", "stop"]);
+        assert_eq!(bestmove_count(&out), 1, "{out}");
+        let (_, out) = run_lines(&["stop"]);
+        assert_eq!(out, "");
+    }
+
+    #[test]
+    fn the_table_comes_back_from_the_search_thread() {
+        // The second search finds the first one's results in the table.
+        let position = "position startpos moves e2e4 e7e5";
+        let nodes = nodes_per_go(&[position, "go infinite", "stop", "go depth 4", "go depth 4"]);
+        let (last, before) = (nodes[nodes.len() - 1], nodes[nodes.len() - 2]);
+        assert!(last < before, "{nodes:?}");
+        let (uci, _) = run_lines(&["go depth 3"]);
+        assert!(!table_is_empty(&uci));
+    }
+
+    #[test]
+    fn quit_and_the_end_of_input_stop_the_search() {
+        // The search answers, the engine exits, and no thread is left: the
+        // test would hang otherwise.
+        let (_, out) = run_lines(&["go infinite", "quit", "isready"]);
+        assert_eq!(bestmove_count(&out), 1, "{out}");
+        assert!(!out.contains("readyok"), "{out}");
+        // Dropping the engine, as at the end of input, does the same.
+        let (mut uci, buffer) = engine();
+        uci.handle_line("go infinite").unwrap();
+        drop(uci);
+        assert_eq!(bestmove_count(&buffer.text()), 1, "{}", buffer.text());
+    }
+
+    #[test]
+    fn a_finished_go_infinite_waits_for_stop() {
+        // A checkmated side has nothing to search; a depth-1 search ends at
+        // once. Both hold `bestmove` back until `stop`.
+        let cases = [
+            (
+                "position startpos moves f2f3 e7e5 g2g4 d8h4",
+                "go infinite",
+                "info depth 0 ",
+            ),
+            ("position startpos", "go infinite depth 1", "info depth 1 "),
+        ];
+        for (position, go, last_info) in cases {
+            let (mut uci, buffer) = engine();
+            uci.handle_line(position).unwrap();
+            uci.handle_line(go).unwrap();
+            buffer.wait_for(last_info);
+            assert_eq!(bestmove_count(&buffer.text()), 0, "{go}: {}", buffer.text());
+            uci.handle_line("stop").unwrap();
+            assert_eq!(bestmove_count(&buffer.text()), 1, "{go}: {}", buffer.text());
+        }
+    }
+
+    #[test]
+    fn other_commands_wait_for_the_search_or_stop_an_infinite_one() {
+        // A search with a limit ends on its own before `d` runs.
+        let (_, out) = run_lines(&["position startpos", "go depth 3", "d"]);
+        assert!(
+            out.find("bestmove ").unwrap() < out.find("Fen: ").unwrap(),
+            "{out}"
+        );
+        // `go infinite` would never end, so `d` stops it first (D37).
+        let (_, out) = run_lines(&["position startpos", "go infinite", "d"]);
+        assert!(
+            out.find("bestmove ").unwrap() < out.find("Fen: ").unwrap(),
+            "{out}"
+        );
+        let (_, out) = run_lines(&["go infinite", "go depth 1"]);
+        assert_eq!(bestmove_count(&out), 2, "{out}");
     }
 }
