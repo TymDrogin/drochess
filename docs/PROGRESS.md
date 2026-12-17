@@ -32,6 +32,7 @@ the code looks like. Notes on each row follow the tables.
 | S3.1: piece-square tables | 2026-12-17 | 10.4 M (130,517,579 nodes, depth 6) | not run | +636 ± 198 vs `v0.7.0` (194 W, 4 L, 2 D) | 544 KB (452 KB stripped) | 18.7 MB |
 | S4.1: interruptible search | 2026-12-17 | 6.8 M (130,517,579 nodes, depth 6) | not run | 0 (same search without limits) | 548 KB (456 KB stripped) | 18.6 MB |
 | S4.2: search thread | 2026-12-17 | 6.4 M (130,517,579 nodes, depth 6) | not run | 0 (same search) | 572 KB (471 KB stripped) | 18.6 MB |
+| S4.3: time management | 2026-12-17 | 7.0 M (130,517,579 nodes, depth 6) | not run | not measured (played at the release, v0.7.1) | 576 KB (474 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -60,6 +61,7 @@ the code looks like. Notes on each row follow the tables.
 | S3.1: piece-square tables | 1 | 2,985 | 3,337 | 147 | 219 (+9 ignored) | 0 | 15 | 5 | 7 | 7.5 s |
 | S4.1: interruptible search | 1 | 3,123 | 3,696 | 160 | 234 (+10 ignored) | 0 | 15 | 5 | 7 | 9.9 s |
 | S4.2: search thread | 1 | 3,255 | 3,827 | 166 | 242 (+10 ignored) | 0 | 15 | 5 | 7 | 9.5 s |
+| S4.3: time management | 1 | 3,335 | 3,954 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 9.3 s |
 
 ### Notes
 
@@ -471,6 +473,18 @@ the code looks like. Notes on each row follow the tables.
   spread; the code `bench` runs didn't change. The binary grows by 24 KB
   (thread and lock code from the standard library). No match: the moves
   are the same as S4.1's.
+- **S4.3: time management:** `go` reads `wtime`, `btime`, `winc`, `binc`
+  and `movestogo`. The side to move's time, less `Move Overhead` (a new
+  option, 50 ms), is shared over `movestogo` moves (30 if not given), plus
+  three quarters of the increment: the soft limit, checked after each
+  finished depth. The hard limit is three times that, at most a quarter of
+  the time left; neither goes below 1 ms. `bench` doesn't use the clock:
+  130,517,579 nodes. Next to `dev` (S4.2) on the same machine, averages of
+  10 runs: 7.15 M/s (±4.6 %) → 7.01 M/s (±5.0 %), −2.0 %, inside the spread.
+  On the real binary after 1. e4 e5: with 10 s each it answers after depth
+  7 at about 0.5 s; with 10 s + 1 s it reaches depth 7 and is cut at the
+  2.5 s hard limit; with 0.1 s it answers in 3 ms. Strength is measured at
+  the release, v0.7.1 against v0.7.0, at equal time.
 
 ## How each column is measured
 

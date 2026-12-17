@@ -111,8 +111,11 @@ pub struct Limits {
     pub max_depth: u8,
     /// Stop after this many nodes: exactly this many are counted.
     pub max_nodes: Option<u64>,
-    /// Stop once this moment has passed.
+    /// Stop once this moment has passed (the hard limit).
     pub deadline: Option<Instant>,
+    /// Don't start another depth once this moment has passed (the soft
+    /// limit): the depth just finished answers.
+    pub soft_deadline: Option<Instant>,
 }
 
 impl Limits {
@@ -122,6 +125,7 @@ impl Limits {
             max_depth,
             max_nodes: None,
             deadline: None,
+            soft_deadline: None,
         }
     }
 }
@@ -325,6 +329,7 @@ struct Searcher<'t> {
     interrupt: &'t AtomicBool,
     max_nodes: Option<u64>,
     deadline: Option<Instant>,
+    soft_deadline: Option<Instant>,
     /// The node count at which the limits are checked next: the next
     /// multiple of [`CHECK_INTERVAL`], or the node limit if it comes first,
     /// so that the search stops at exactly the node limit.
@@ -349,6 +354,7 @@ impl<'t> Searcher<'t> {
             interrupt: &NEVER_INTERRUPTED,
             max_nodes: None,
             deadline: None,
+            soft_deadline: None,
             next_check: CHECK_INTERVAL,
             stopped: false,
         }
@@ -361,6 +367,7 @@ impl<'t> Searcher<'t> {
         self.interrupt = interrupt;
         self.max_nodes = limits.max_nodes;
         self.deadline = limits.deadline;
+        self.soft_deadline = limits.soft_deadline;
         self.next_check = CHECK_INTERVAL.min(limits.max_nodes.unwrap_or(u64::MAX));
     }
 
@@ -409,7 +416,8 @@ impl<'t> Searcher<'t> {
     }
 
     /// Iterative deepening: searches the root to depth 1, 2, … up to
-    /// `max_depth`, or until a limit stops it, and returns the last depth
+    /// `max_depth`, or until a limit stops it (inside a depth, or after one
+    /// once the soft deadline has passed), and returns the last depth
     /// searched to the end, or `None` if the search stopped inside depth 1.
     /// Each round tries the previous round's best move first (the first of
     /// the tied ones in move-generation order), then the rest in generation
@@ -441,6 +449,13 @@ impl<'t> Searcher<'t> {
             }
             previous_best = Some(line[0]);
             completed = Some(Completed { depth, root });
+            // The soft limit: the clock is read only when there is one.
+            if self
+                .soft_deadline
+                .is_some_and(|soft| Instant::now() >= soft)
+            {
+                break;
+            }
         }
         completed
     }
@@ -1742,6 +1757,23 @@ mod tests {
             let (result, reports, _) = limited(&pos, node_limit(1), None, 1);
             assert_eq!((result.best_move, result.nodes, result.depth), (None, 0, 0));
             assert!(reports.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_passed_soft_deadline_answers_with_the_depth_just_finished() {
+        // The soft limit is checked only between depths, so depth 1 always
+        // finishes, and nothing deeper starts.
+        for fen in BUSY_POSITIONS {
+            let pos = Position::from_fen(fen).unwrap();
+            let soft = Limits {
+                soft_deadline: Some(Instant::now()),
+                ..Limits::depth(MAX_DEPTH)
+            };
+            let (result, reports, next_random) = limited(&pos, soft, None, 4);
+            let full = full(&pos, 1, None, 4);
+            check_same_answer(&(result, reports, next_random), &full, fen);
+            assert_eq!(result.depth, 1, "{fen}");
         }
     }
 }

@@ -41,9 +41,11 @@ from about 2008 or later (POPCNT).
   test positions (about 40 million positions per second in `perft 6`).
   Slider attacks by magic bitboards, or PEXT in an opt-in build.
 - **UCI**: `uci`, `isready`, `ucinewgame`, `position`, `go`, `stop`, `quit`,
-  `setoption` (options `Seed`, `AlphaBeta`, `Hash`, `Clear Hash`, `KeepHash`, `RandomTies`, `Quiescence`).
+  `setoption` (options `Seed`, `AlphaBeta`, `Hash`, `Clear Hash`, `KeepHash`, `RandomTies`, `Quiescence`, `Move Overhead`).
   The search runs on its own thread, so `stop` and `isready` answer while it
   thinks, and `go infinite` searches until `stop`.
+  With a clock (`wtime`, `btime`, `winc`, `binc`, `movestogo`) it budgets its
+  time per move, keeping back `Move Overhead` (50 ms by default).
 - **Search**: alpha-beta to a depth (`go depth N`, 6 by default), or until a
   node or time limit (`go nodes N`, `go movetime MS`),
   reached by iterative deepening with an `info` line and planned line per depth,
