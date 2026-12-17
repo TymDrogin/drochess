@@ -446,9 +446,8 @@ tables give each piece a bonus or penalty for the square it stands on.
 1. **Piece-square tables** (Sonnet; D36). The Simplified Evaluation
    Function's tables (Tomasz Michniewski), with a middlegame and an endgame
    king table switched by that source's rule. Black reads them mirrored.
-   Computed from scratch in `evaluate`. Option `EvalKind` (combo:
-   `Material`, `PieceSquare`; default `PieceSquare`; `Material` scores as
-   today).
+   Computed from scratch in `evaluate`. Option `PieceSquareTables` (check,
+   on by default, like `Quiescence`; off scores material only, as today).
    - Tests: flipping the board (colours swapped, mirrored top to bottom)
      doesn't change the evaluation, on many positions; a few hand-checked
      positions (a knight on e4 beats one on a1, the king's table switches
@@ -458,7 +457,7 @@ tables give each piece a bonus or penalty for the square it stands on.
 2. **Release v0.8.0** (Sonnet).
 3. *Optional, decided after step 1:* **tapered evaluation**: a middlegame
    and an endgame table for every piece (for example PeSTO's), blended by
-   how much material is left. A third `EvalKind` value.
+   how much material is left, with its own option.
 
 #### Later search milestones
 
@@ -495,7 +494,7 @@ tables as S3 (above), the clock as S4 and analysis as S5 (decided
   Intel from 2013 and AMD from 2015), next to the one that runs on any CPU
   from about 2008 (D33).
   It would raise the inline-copy limit and allow PEXT in every such build.
-- Tapered (PeSTO-style) evaluation as an `EvalKind` option.
+- Tapered (PeSTO-style) evaluation (S3 step 3, optional).
 - Move to Rust edition 2024 (D25).
 - Further search features: killer moves, history heuristic, null-move
   pruning, late-move reductions; checks in quiescence search, and delta
