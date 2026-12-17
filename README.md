@@ -18,14 +18,16 @@ rebuilt after every merge into `dev`.
 
 ## Status
 
-Release `v0.7.0` ("sharper") adds **quiescence search**: at the end of a
-line the engine keeps searching captures until the position is quiet, so it
-no longer "wins" a piece that is taken back just beyond its depth. Captures
-are tried most valuable victim first (MVV-LVA), which keeps that search
-small. It still looks 6 half-moves ahead and answers a move in about 0.1 s,
-and beat `v0.6.0` by about **+241 Elo** (142 wins, 22 losses, 36 draws in 200 games). It speaks UCI, so it
-runs in any chess GUI (Cute Chess, Arena) or match tool, and needs a CPU
-from about 2008 or later (POPCNT).
+Release `v0.7.1` ("on the clock") brings two things. **Piece-square
+tables** teach the engine where pieces belong (knights in the centre, the
+king tucked away until the endgame). And **proper UCI play**: the search
+runs on its own thread, so `stop` and `isready` answer while it thinks,
+`go infinite` analyses until `stop`, and with a clock (`wtime`, `btime`,
+`winc`, `binc`, `movestogo`) it budgets its time per move. At 10 seconds +
+0.1 per move it beat `v0.7.0` **198 to 1, with 1 draw** in 200 games, too
+lopsided for a precise Elo figure. It speaks UCI, so it runs in any chess
+GUI (Cute Chess, Arena, En Croissant) or match tool, and needs a CPU from
+about 2008 or later (POPCNT).
 
 - **Performance** (roadmap M9): magic bitboards for sliding pieces, an
   opt-in PEXT build, and a lazy legality check in the search. What was
@@ -41,7 +43,7 @@ from about 2008 or later (POPCNT).
   test positions (about 40 million positions per second in `perft 6`).
   Slider attacks by magic bitboards, or PEXT in an opt-in build.
 - **UCI**: `uci`, `isready`, `ucinewgame`, `position`, `go`, `stop`, `quit`,
-  `setoption` (options `Seed`, `AlphaBeta`, `Hash`, `Clear Hash`, `KeepHash`, `RandomTies`, `Quiescence`, `Move Overhead`).
+  `setoption` (options `Seed`, `AlphaBeta`, `Hash`, `Clear Hash`, `KeepHash`, `RandomTies`, `Quiescence`, `PieceSquareTables`, `Move Overhead`).
   The search runs on its own thread, so `stop` and `isready` answer while it
   thinks, and `go infinite` searches until `stop`.
   With a clock (`wtime`, `btime`, `winc`, `binc`, `movestogo`) it budgets its
@@ -49,16 +51,17 @@ from about 2008 or later (POPCNT).
 - **Search**: alpha-beta to a depth (`go depth N`, 6 by default), or until a
   node or time limit (`go nodes N`, `go movetime MS`),
   reached by iterative deepening with an `info` line and planned line per depth,
-  material evaluation, checkmate, stalemate, repetition and the 50-move rule,
+  material and piece-square tables (`PieceSquareTables`), checkmate,
+  stalemate, repetition and the 50-move rule,
   with a 16 MB transposition table (`Hash`), captures ordered by MVV-LVA,
-  and quiescence search at the leaves (`Quiescence`), about 11.5
+  and quiescence search at the leaves (`Quiescence`), about 9
   million positions per second in `bench` (depth 6).
   See [docs/demos/M6.md](docs/demos/M6.md).
 - **Debug commands**: `d` (show the board), `perft N`, `bench [depth]`,
   `play [white|black]` (a console game). See [docs/demos/M4.md](docs/demos/M4.md)
   and [docs/demos/M5.md](docs/demos/M5.md) for examples.
-- **Not yet**: time management (the clock is ignored), piece-square tables,
-  killer moves and the history heuristic.
+- **Not yet**: killer moves and the history heuristic, and analysis
+  features such as `MultiPV`.
   These are the next work, the
   [search milestones](docs/ROADMAP.md#search-milestones-s1-s2-) in the
   roadmap. Playing on Lichess is postponed.
