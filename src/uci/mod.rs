@@ -334,6 +334,7 @@ mod tests {
                 "option name Seed type spin default 0 min 0 max 2147483647",
                 "option name AlphaBeta type check default true",
                 "option name Quiescence type check default true",
+                "option name PieceSquareTables type check default true",
                 "option name Hash type spin default 16 min 0 max 1024",
                 "option name Clear Hash type button",
                 "option name KeepHash type check default true",
@@ -502,7 +503,8 @@ mod tests {
 
     #[test]
     fn go_picks_randomly_among_equal_moves() {
-        let moves = bestmoves(&[], 200);
+        // Material only: with the piece-square tables the moves differ.
+        let moves = bestmoves(&["setoption name PieceSquareTables value false"], 200);
         let legal: Vec<String> = legal_moves(&start_position())
             .iter()
             .map(|m| m.to_uci())
@@ -617,10 +619,17 @@ mod tests {
 
     #[test]
     fn without_random_ties_the_first_equal_move_is_played() {
-        // Every move scores 0 at depth 1 in the start position, so the
-        // first in generation order is played every time.
+        // With the piece-square tables off, every move scores 0 at depth 1
+        // in the start position, so the first in generation order is
+        // played every time.
         let first = legal_moves(&start_position())[0].to_uci();
-        let moves = bestmoves(&["setoption name RandomTies value false"], 20);
+        let moves = bestmoves(
+            &[
+                "setoption name PieceSquareTables value false",
+                "setoption name RandomTies value false",
+            ],
+            20,
+        );
         assert!(moves.iter().all(|m| *m == first), "{moves:?}");
     }
 }

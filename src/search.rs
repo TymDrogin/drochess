@@ -186,6 +186,7 @@ struct RootSearchResult {
 struct Searcher<'t> {
     alpha_beta: bool,
     quiescence: bool,
+    piece_square_tables: bool,
     /// The transposition table, borrowed from its owner (the UCI engine, or
     /// `bench`) for this one search; `None` searches without one.
     table: Option<&'t mut TranspositionTable>,
@@ -203,6 +204,7 @@ impl<'t> Searcher<'t> {
         Self {
             alpha_beta: config.alpha_beta,
             quiescence: config.quiescence,
+            piece_square_tables: config.piece_square_tables,
             table: None,
             nodes: 0,
             history: history.to_vec(),
@@ -393,7 +395,7 @@ impl<'t> Searcher<'t> {
             return if self.quiescence {
                 self.quiescence(pos, alpha, beta)
             } else {
-                evaluate(pos)
+                evaluate(pos, self.piece_square_tables)
             };
         }
         let stored = self.probe(pos.zobrist_key);
@@ -477,7 +479,7 @@ impl<'t> Searcher<'t> {
     /// table, and repetitions are not checked (every move here is a capture
     /// or a promotion, which can't repeat a position).
     fn quiescence(&mut self, pos: &Position, mut alpha: Score, beta: Score) -> Score {
-        let stand_pat = evaluate(pos);
+        let stand_pat = evaluate(pos, self.piece_square_tables);
         if stand_pat >= beta {
             return stand_pat;
         }
@@ -608,23 +610,32 @@ mod tests {
             &Position::from_fen(fen).unwrap(),
             &[],
             depth,
-            &EngineConfig::default(),
+            &material_only(),
             Some(&mut small_table()),
             &mut fastrand::Rng::with_seed(1),
         )
     }
 
+    /// The default settings with the piece-square tables off: the
+    /// evaluation the pins before S3 were made with (material only).
+    fn material_only() -> EngineConfig {
+        EngineConfig {
+            piece_square_tables: false,
+            ..EngineConfig::default()
+        }
+    }
+
     fn without_alpha_beta() -> EngineConfig {
         EngineConfig {
             alpha_beta: false,
-            ..EngineConfig::default()
+            ..material_only()
         }
     }
 
     fn without_quiescence() -> EngineConfig {
         EngineConfig {
             quiescence: false,
-            ..EngineConfig::default()
+            ..material_only()
         }
     }
 
@@ -723,7 +734,7 @@ mod tests {
             let pos = Position::from_fen(fen).unwrap();
             for depth in 1..=3 {
                 let mut plain = Searcher::new(&without_alpha_beta(), &[]);
-                let mut pruned = Searcher::new(&EngineConfig::default(), &[]);
+                let mut pruned = Searcher::new(&material_only(), &[]);
                 assert_eq!(
                     plain.best_moves(&pos, depth),
                     pruned.best_moves(&pos, depth),
@@ -898,7 +909,7 @@ mod tests {
                 8_002,
             ),
         ];
-        check_pins(&EngineConfig::default(), false, &cases);
+        check_pins(&material_only(), false, &cases);
     }
 
     #[test]
@@ -949,7 +960,7 @@ mod tests {
                 8_002,
             ),
         ];
-        check_pins(&EngineConfig::default(), true, &cases);
+        check_pins(&material_only(), true, &cases);
     }
 
     #[test]
@@ -962,7 +973,7 @@ mod tests {
         let mut rng = fastrand::Rng::with_seed(1);
         let blind = search(&pos, &[], 1, &without_quiescence(), None, &mut rng);
         assert_eq!(blind.best_move.unwrap().to_uci(), "d1d5");
-        let seeing = search(&pos, &[], 1, &EngineConfig::default(), None, &mut rng);
+        let seeing = search(&pos, &[], 1, &material_only(), None, &mut rng);
         assert_ne!(seeing.best_move.unwrap().to_uci(), "d1d5");
         assert!(seeing.score < blind.score);
         // The same for a defended knight: Rxe5 drops the rook to dxe5.
@@ -970,7 +981,7 @@ mod tests {
         let pos = Position::from_fen(fen).unwrap();
         let blind = search(&pos, &[], 1, &without_quiescence(), None, &mut rng);
         assert_eq!(blind.best_move.unwrap().to_uci(), "e1e5");
-        let seeing = search(&pos, &[], 1, &EngineConfig::default(), None, &mut rng);
+        let seeing = search(&pos, &[], 1, &material_only(), None, &mut rng);
         assert_ne!(seeing.best_move.unwrap().to_uci(), "e1e5");
     }
 
@@ -984,7 +995,7 @@ mod tests {
         // With it, the captures after the moves are visited too.
         let pos = Position::from_fen("4k3/8/4p3/3p4/8/8/8/3QK3 w - - 0 1").unwrap();
         let mut off = Searcher::new(&without_quiescence(), &[]);
-        let mut on = Searcher::new(&EngineConfig::default(), &[]);
+        let mut on = Searcher::new(&material_only(), &[]);
         off.best_moves(&pos, 1);
         on.best_moves(&pos, 1);
         assert!(on.nodes > off.nodes);
@@ -1015,9 +1026,9 @@ mod tests {
         for fen in MIXED_POSITIONS {
             let pos = Position::from_fen(fen).unwrap();
             for depth in 1..=4 {
-                let mut direct = Searcher::new(&EngineConfig::default(), &[]);
+                let mut direct = Searcher::new(&material_only(), &[]);
                 let (score, moves) = direct.best_moves(&pos, depth);
-                let mut deepening = Searcher::new(&EngineConfig::default(), &[]);
+                let mut deepening = Searcher::new(&material_only(), &[]);
                 let root = deepening.iterative_deepening(&pos, depth, &mut |_| {});
                 let deepened: Vec<Move> = root.lines.iter().map(|l| l[0]).collect();
                 assert_eq!((root.score, &deepened), (score, &moves), "{fen} at {depth}");
@@ -1025,7 +1036,7 @@ mod tests {
                     let mut rng = fastrand::Rng::with_seed(seed);
                     let expected = (!moves.is_empty()).then(|| moves[rng.usize(..moves.len())]);
                     let mut rng = fastrand::Rng::with_seed(seed);
-                    let config = EngineConfig::default();
+                    let config = material_only();
                     let found = search(&pos, &[], depth, &config, None, &mut rng);
                     assert_eq!(
                         (found.best_move, found.score),
@@ -1043,7 +1054,7 @@ mod tests {
         // deeper search, or from another path when repetitions matter), but
         // on these positions and depths it doesn't, with or without
         // alpha-beta: the same score and the same equally best moves.
-        for config in [EngineConfig::default(), without_alpha_beta()] {
+        for config in [material_only(), without_alpha_beta()] {
             for fen in MIXED_POSITIONS {
                 let pos = Position::from_fen(fen).unwrap();
                 // Plain negamax at depth 4 would take too long for a test.
@@ -1090,7 +1101,7 @@ mod tests {
             bound: Bound::Exact,
         });
         let mut rng = fastrand::Rng::with_seed(1);
-        let config = EngineConfig::default();
+        let config = material_only();
         let found = search(&pos, &[], 3, &config, Some(&mut table), &mut rng);
         let mut rng = fastrand::Rng::with_seed(1);
         let expected = search(&pos, &[], 3, &config, None, &mut rng);
@@ -1111,7 +1122,7 @@ mod tests {
                 &pos,
                 &[],
                 4,
-                &EngineConfig::default(),
+                &material_only(),
                 Some(&mut table),
                 &mut rng,
                 |info| reports.push((info.depth, info.score, info.nodes, info.pv.to_vec())),
@@ -1144,7 +1155,7 @@ mod tests {
         let mut rng = fastrand::Rng::with_seed(1);
         let pos = Position::from_fen("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1").unwrap();
         let mut last = Vec::new();
-        let config = EngineConfig::default();
+        let config = material_only();
         search_with_info(
             &pos,
             &[],
@@ -1185,7 +1196,7 @@ mod tests {
             pos = pos.make_move(m);
         }
         let mut rng = fastrand::Rng::with_seed(1);
-        let config = EngineConfig::default();
+        let config = material_only();
         search(
             &pos,
             &history,

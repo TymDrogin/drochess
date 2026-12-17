@@ -28,6 +28,10 @@ pub struct EngineConfig {
     /// is quiet, instead of scoring it in the middle of an exchange. Off
     /// scores the position as soon as the depth is reached.
     pub quiescence: bool,
+    /// Piece-square tables in the evaluation (`PieceSquareTables`, D36; on
+    /// by default): each piece gets a bonus or penalty for its square, on
+    /// top of its material value. Off counts material only.
+    pub piece_square_tables: bool,
     /// The transposition table's size in megabytes (`Hash`, D31): 16 by
     /// default, up to [`MAX_HASH_MEGABYTES`]. 0 means no table at all.
     pub hash_megabytes: usize,
@@ -48,6 +52,7 @@ impl Default for EngineConfig {
             seed: 0,
             alpha_beta: true,
             quiescence: true,
+            piece_square_tables: true,
             hash_megabytes: DEFAULT_HASH_MEGABYTES,
             keep_hash: true,
             random_ties: true,
@@ -76,6 +81,7 @@ impl EngineConfig {
             format!("option name Seed type spin default 0 min 0 max {MAX_SEED}"),
             "option name AlphaBeta type check default true".to_string(),
             "option name Quiescence type check default true".to_string(),
+            "option name PieceSquareTables type check default true".to_string(),
             format!(
                 "option name Hash type spin default {DEFAULT_HASH_MEGABYTES} min 0 max {MAX_HASH_MEGABYTES}"
             ),
@@ -112,6 +118,10 @@ impl EngineConfig {
             }
             "quiescence" => {
                 self.quiescence = parse_check(value).ok_or_else(invalid)?;
+                Ok(())
+            }
+            "piecesquaretables" => {
+                self.piece_square_tables = parse_check(value).ok_or_else(invalid)?;
                 Ok(())
             }
             "hash" => {
@@ -202,6 +212,23 @@ mod tests {
         ));
         assert_eq!(config.set_option("Quiescence", Some("true")), Ok(()));
         assert!(config.quiescence);
+    }
+
+    #[test]
+    fn piece_square_tables_are_on_by_default_and_can_be_switched_off() {
+        let mut config = EngineConfig::default();
+        assert!(config.piece_square_tables);
+        assert_eq!(
+            config.set_option("PieceSquareTables", Some("false")),
+            Ok(())
+        );
+        assert!(!config.piece_square_tables);
+        assert!(matches!(
+            config.set_option("piecesquaretables", Some("0")),
+            Err(OptionError::InvalidValue { .. })
+        ));
+        assert_eq!(config.set_option("piecesquaretables", Some("true")), Ok(()));
+        assert!(config.piece_square_tables);
     }
 
     #[test]
