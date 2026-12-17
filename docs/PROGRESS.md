@@ -30,6 +30,7 @@ the code looks like. Notes on each row follow the tables.
 | S2.2: quiescence search | 2026-12-16 | 11.1 M (73,652,489 nodes, depth 6) | 48 M | +217 ± 51 vs S2.1 | 541 KB (449 KB stripped) | 18.6 MB |
 | S2: quiescence search, `v0.7.0` | 2026-12-16 | 11.5 M (73,652,489 nodes, depth 6) | 48 M | +241 ± 49 vs `v0.6.0` | 541 KB (449 KB stripped) | 18.7 MB |
 | S3.1: piece-square tables | 2026-12-17 | 10.4 M (130,517,579 nodes, depth 6) | not run | +636 ± 198 vs `v0.7.0` (194 W, 4 L, 2 D) | 544 KB (452 KB stripped) | 18.7 MB |
+| S4.1: interruptible search | 2026-12-17 | 6.8 M (130,517,579 nodes, depth 6) | not run | 0 (same search without limits) | 548 KB (456 KB stripped) | 18.6 MB |
 
 ### Code
 
@@ -56,6 +57,7 @@ the code looks like. Notes on each row follow the tables.
 | S2.2: quiescence search | 0 | 2,872 | 3,137 | 135 | 210 (+9 ignored) | 0 | 15 | 5 | 7 | 8.5 s |
 | S2: quiescence search, `v0.7.0` | 5 | 2,872 | 3,145 | 136 | 211 (+9 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
 | S3.1: piece-square tables | 1 | 2,985 | 3,337 | 147 | 219 (+9 ignored) | 0 | 15 | 5 | 7 | 7.5 s |
+| S4.1: interruptible search | 1 | 3,123 | 3,696 | 160 | 234 (+10 ignored) | 0 | 15 | 5 | 7 | 9.9 s |
 
 ### Notes
 
@@ -443,6 +445,18 @@ the code looks like. Notes on each row follow the tables.
   tables were typed from memory, since the sandbox could not reach the wiki
   page; the coordinator then checked all seven against the Simplified
   Evaluation Function and they match.
+- **S4.1: interruptible search (D37):** the search can stop early, still on
+  one thread: `go nodes N` and `go movetime MS`, and a shared flag that S4
+  step 2's `stop` will set. Every 2,048 nodes (or exactly at the node
+  limit) it checks its limits; an interrupted depth is thrown away and the
+  last completed one answers. Without limits nothing changes: `bench` 6
+  still gives exactly 130,517,579 nodes. Next to `dev` (S3.1) on the same
+  machine, averages of 10 runs: 6.88 M/s (±6.1 %) → 6.80 M/s (±7.3 %),
+  −1.3 %, well inside the run-to-run spread, so the check costs nothing
+  measurable. This machine was slower than at S3.1 (10.4 M/s then), which is
+  why the column dropped. No match: the moves are the same as S3.1's at
+  depth 6. Perft is not run: move generation is unchanged. The release build
+  time (9.9 s) varies with the machine's load.
 
 ## How each column is measured
 
