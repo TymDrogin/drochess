@@ -14,6 +14,31 @@ pub enum StartingPosition {
     Fen(String),
 }
 
+/// The arguments of `go`. The search stops at the first limit reached;
+/// after `infinite` it answers only once `stop` or `quit` comes, and the
+/// clock is ignored.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GoArgs {
+    /// `depth N`: how many half-moves deep to search.
+    pub depth: Option<u8>,
+    /// `nodes N`: how many nodes to search.
+    pub nodes: Option<u64>,
+    /// `movetime MS`: how long to search, in milliseconds.
+    pub movetime: Option<u64>,
+    /// `infinite`: search until `stop`.
+    pub infinite: bool,
+    /// `wtime MS`: White's time left, in milliseconds.
+    pub wtime: Option<u64>,
+    /// `btime MS`: Black's time left.
+    pub btime: Option<u64>,
+    /// `winc MS`: White's increment per move.
+    pub winc: Option<u64>,
+    /// `binc MS`: Black's increment per move.
+    pub binc: Option<u64>,
+    /// `movestogo N`: moves left until the next time control.
+    pub movestogo: Option<u64>,
+}
+
 /// One line of UCI input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -38,21 +63,8 @@ pub enum Command {
         /// The new value; `None` for button options, which have none.
         value: Option<String>,
     },
-    /// `go [depth N] [nodes N] [movetime MS] [infinite]`, in any order.
-    /// The search stops at the first limit reached; after `infinite` it
-    /// answers only once `stop` or `quit` comes. The clock arguments
-    /// (`wtime`, `btime` and the rest) are ignored for now: time management
-    /// comes later in roadmap S4.
-    Go {
-        /// How many moves deep to search.
-        depth: Option<u8>,
-        /// How many nodes to search.
-        nodes: Option<u64>,
-        /// How long to search, in milliseconds.
-        movetime: Option<u64>,
-        /// `infinite`: search until `stop`.
-        infinite: bool,
-    },
+    /// `go` with its arguments, in any order: see [`GoArgs`].
+    Go(GoArgs),
     /// `stop`: end the search now; it answers with its `bestmove`.
     Stop,
     /// `quit`: exit the program.
@@ -102,12 +114,24 @@ fn parse_go(tokens: &[&str]) -> Option<Command> {
     if tokens.first() == Some(&"perft") {
         return parse_depth(tokens.get(1).copied());
     }
-    Some(Command::Go {
+    Some(Command::Go(GoArgs {
         depth: go_value(tokens, "depth"),
         nodes: go_value(tokens, "nodes"),
         movetime: go_value(tokens, "movetime"),
         infinite: tokens.contains(&"infinite"),
-    })
+        wtime: clock_value(tokens, "wtime"),
+        btime: clock_value(tokens, "btime"),
+        winc: clock_value(tokens, "winc"),
+        binc: clock_value(tokens, "binc"),
+        movestogo: go_value(tokens, "movestogo"),
+    }))
+}
+
+/// A clock argument of `go`, in milliseconds. Some GUIs send a negative
+/// time when the flag is about to fall; it counts as 0, so the engine
+/// moves at once instead of ignoring the clock.
+fn clock_value(tokens: &[&str], name: &str) -> Option<u64> {
+    go_value::<i64>(tokens, name).map(|ms| ms.max(0) as u64)
 }
 
 /// The value after the `go` argument `name`, which may come anywhere among
@@ -169,38 +193,59 @@ mod tests {
 
     /// A `go` command with these limits.
     fn go(depth: Option<u8>, nodes: Option<u64>, movetime: Option<u64>) -> Option<Command> {
-        Some(Command::Go {
+        Some(Command::Go(GoArgs {
             depth,
             nodes,
             movetime,
-            infinite: false,
-        })
+            ..GoArgs::default()
+        }))
     }
 
     #[test]
     fn go_infinite() {
         let infinite = |depth| {
-            Some(Command::Go {
+            Some(Command::Go(GoArgs {
                 depth,
-                nodes: None,
-                movetime: None,
                 infinite: true,
-            })
+                ..GoArgs::default()
+            }))
         };
         assert_eq!(parse("go infinite"), infinite(None));
         assert_eq!(parse("go depth 3 infinite"), infinite(Some(3)));
-        assert_eq!(parse("go infinite wtime 1000"), infinite(None));
+    }
+
+    #[test]
+    fn go_clock_arguments() {
+        assert_eq!(
+            parse("go movestogo 12 binc 200 wtime 60000 winc 100 btime 55000"),
+            Some(Command::Go(GoArgs {
+                wtime: Some(60_000),
+                btime: Some(55_000),
+                winc: Some(100),
+                binc: Some(200),
+                movestogo: Some(12),
+                ..GoArgs::default()
+            }))
+        );
+        // A negative time counts as 0; a bad value is ignored.
+        assert_eq!(
+            parse("go wtime -50 btime x infinite"),
+            Some(Command::Go(GoArgs {
+                wtime: Some(0),
+                infinite: true,
+                ..GoArgs::default()
+            }))
+        );
     }
 
     #[test]
     fn go_limits_come_in_any_order() {
         assert_eq!(parse("go"), go(None, None, None));
-        assert_eq!(parse("go wtime 1000 btime 1000"), go(None, None, None));
-        assert_eq!(parse("go wtime 1000 depth 5"), go(Some(5), None, None));
+        assert_eq!(parse("go nodes 9 depth 5"), go(Some(5), Some(9), None));
         assert_eq!(parse("go nodes 5000"), go(None, Some(5000), None));
         assert_eq!(parse("go movetime 250"), go(None, None, Some(250)));
         assert_eq!(
-            parse("go movetime 250 wtime 9 nodes 70000 depth 8"),
+            parse("go movetime 250 nodes 70000 depth 8"),
             go(Some(8), Some(70_000), Some(250))
         );
     }

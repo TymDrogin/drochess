@@ -13,6 +13,7 @@
 //! one at a time.
 
 pub mod bench;
+pub mod clock;
 pub mod command;
 mod debug;
 
@@ -31,7 +32,7 @@ use crate::search::tt::TranspositionTable;
 use crate::search::{mate_in, search, search_limited, DepthInfo, Limits, MAX_DEPTH};
 use crate::types::{Move, Side};
 
-pub use command::{parse, Command, StartingPosition};
+pub use command::{parse, Command, GoArgs, StartingPosition};
 
 const ENGINE_NAME: &str = "drochess";
 const ENGINE_AUTHOR: &str = "Tym Drogin";
@@ -179,14 +180,8 @@ impl Uci {
             _ => {}
         }
         self.end_search_before_command()?;
-        if let Command::Go {
-            depth,
-            nodes,
-            movetime,
-            infinite,
-        } = command
-        {
-            self.start_search(depth, nodes, movetime, infinite);
+        if let Command::Go(args) = command {
+            self.start_search(&args);
             return Ok(true);
         }
         // No search runs now, so this thread can hold the output for the
@@ -244,7 +239,7 @@ impl Uci {
                 }
             }
             // Handled above.
-            Command::IsReady | Command::Stop | Command::Quit | Command::Go { .. } => {}
+            Command::IsReady | Command::Stop | Command::Quit | Command::Go(_) => {}
             Command::Display => self.display(out)?,
             Command::Perft(depth) => self.perft(depth, out)?,
             Command::Play(human) => self.start_game(human, out)?,
@@ -263,30 +258,52 @@ impl Uci {
     /// `go`: starts the search on its own thread (D37), with copies of the
     /// position, history and settings, and the table and random number
     /// generator moved there until it ends.
-    fn start_search(
-        &mut self,
-        depth: Option<u8>,
-        nodes: Option<u64>,
-        movetime: Option<u64>,
-        infinite: bool,
-    ) {
+    fn start_search(&mut self, args: &GoArgs) {
         let start = Instant::now();
         // A `stop` from before this `go` must not end it. Cleared here,
         // before the thread starts, not on it: a `stop` sent right after
         // `go` would be lost if the thread cleared the flag after it was
         // set.
         self.interrupt.store(false, Ordering::Relaxed);
-        let max_depth = match depth {
+        let infinite = args.infinite;
+        // The side to move's clock; `go infinite` ignores it.
+        let (time, increment) = match self.position.side_to_move {
+            Side::White => (args.wtime, args.winc),
+            Side::Black => (args.btime, args.binc),
+        };
+        let budget = time.filter(|_| !infinite).map(|time| {
+            let increment = increment.unwrap_or(0);
+            clock::time_budget(
+                time,
+                increment,
+                args.movestogo,
+                self.config.move_overhead_ms,
+            )
+        });
+        let max_depth = match args.depth {
             Some(depth) => depth,
-            None if nodes.is_some() || movetime.is_some() || infinite => MAX_DEPTH,
+            None if args.nodes.is_some()
+                || args.movetime.is_some()
+                || infinite
+                || budget.is_some() =>
+            {
+                MAX_DEPTH
+            }
             None => DEFAULT_GO_DEPTH,
         };
+        // Computed once, at `go`. A time too large for the clock means no
+        // deadline.
+        let after = |time: Duration| start.checked_add(time);
+        let movetime_deadline = args
+            .movetime
+            .and_then(|ms| after(Duration::from_millis(ms)));
+        let clock_deadline = budget.and_then(|budget| after(budget.hard));
         let limits = Limits {
             max_depth: max_depth.max(1),
-            max_nodes: nodes,
-            // Computed once, at `go`. A `movetime` too large for the clock
-            // means no deadline.
-            deadline: movetime.and_then(|ms| start.checked_add(Duration::from_millis(ms))),
+            max_nodes: args.nodes,
+            // The first of the two to come, if any.
+            deadline: movetime_deadline.into_iter().chain(clock_deadline).min(),
+            soft_deadline: budget.and_then(|budget| after(budget.soft)),
         };
         self.prepare_table_for_move();
         let job = SearchJob {
@@ -606,6 +623,7 @@ mod tests {
                 "option name Clear Hash type button",
                 "option name KeepHash type check default true",
                 "option name RandomTies type check default true",
+                "option name Move Overhead type spin default 50 min 0 max 5000",
                 "uciok",
                 "readyok"
             ]
@@ -1069,5 +1087,58 @@ mod tests {
         );
         let (_, out) = run_lines(&["go infinite", "go depth 1"]);
         assert_eq!(bestmove_count(&out), 2, "{out}");
+    }
+
+    #[test]
+    fn go_with_a_clock_plays_a_legal_move_in_time() {
+        // 2 s each: the hard limit is (2000 - 50) / 4 = 487 ms. The `time`
+        // of the last `info` line stays under it, with a generous margin
+        // for a slow machine.
+        let (uci, out) = run_lines(&["position startpos moves e2e4", "go wtime 2000 btime 2000"]);
+        legal_bestmove(&uci.position, &out);
+        let last_info = out.lines().rev().nth(1).unwrap();
+        assert!(field(last_info, "time") < 487 + 1_000, "{out}");
+        // Black's clock counts here; White's is ignored.
+        let (uci, out) = run_lines(&[
+            "position startpos moves e2e4",
+            "go wtime 1 btime 2000 binc 50",
+        ]);
+        legal_bestmove(&uci.position, &out);
+        assert!(out.contains("info depth 2 "), "{out}");
+    }
+
+    #[test]
+    fn a_nearly_empty_clock_still_plays_a_legal_move() {
+        for go in ["go wtime 1 btime 1", "go wtime 0", "go wtime -20 winc 0"] {
+            let (uci, out) = run_lines(&["position startpos", go]);
+            legal_bestmove(&uci.position, &out);
+        }
+        // The overhead larger than the time left.
+        let (uci, out) = run_lines(&[
+            "setoption name Move Overhead value 5000",
+            "position startpos",
+            "go wtime 3000 btime 3000",
+        ]);
+        legal_bestmove(&uci.position, &out);
+    }
+
+    #[test]
+    fn go_infinite_ignores_the_clock() {
+        // A 1 ms clock would end the search at once; `infinite` waits for
+        // `stop`, so `readyok` comes first.
+        let (_, out) = run_lines(&[
+            "position startpos",
+            "go infinite wtime 1 btime 1",
+            "isready",
+            "stop",
+        ]);
+        let lines: Vec<&str> = out.lines().collect();
+        let ready = lines.iter().position(|l| *l == "readyok").unwrap();
+        let best = lines
+            .iter()
+            .position(|l| l.starts_with("bestmove "))
+            .unwrap();
+        assert!(ready < best, "{out}");
+        assert_eq!(bestmove_count(&out), 1, "{out}");
     }
 }

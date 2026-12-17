@@ -487,6 +487,10 @@ to the author before anything is pushed:
 2. **The search on its own thread** (Opus; D37). The main thread keeps
    reading commands: `stop` interrupts, `isready` answers at once, `quit`
    stops cleanly, `go infinite` searches until `stop`.
+   **Done 2026-12-17:** the table and the random number generator move to
+   the search thread and come back when it ends; during `go infinite`, any
+   other command stops it first (D37). `bench` 6 still gives 130,517,579
+   nodes.
 3. **Time management:** `wtime`, `btime`, `winc`, `binc` and `movestogo`
    become a time budget for each move, with a soft limit (don't start a
    new depth) and a hard limit (stop now). Model decided when it starts.

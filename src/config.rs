@@ -11,6 +11,12 @@ pub const MAX_HASH_MEGABYTES: usize = 1024;
 /// The transposition table's size when no `setoption` changes it, in megabytes.
 pub const DEFAULT_HASH_MEGABYTES: usize = 16;
 
+/// The largest `Move Overhead` a GUI can set, in milliseconds.
+pub const MAX_MOVE_OVERHEAD_MS: u64 = 5000;
+
+/// `Move Overhead` when no `setoption` changes it, in milliseconds.
+pub const DEFAULT_MOVE_OVERHEAD_MS: u64 = 50;
+
 /// Every setting the engine reads. `Default` is the configuration a GUI
 /// gets before it sends any `setoption`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +50,11 @@ pub struct EngineConfig {
     /// `Seed` can make repeatable. Off: the first of them in move-generation
     /// order, with no random choice.
     pub random_ties: bool,
+    /// Milliseconds kept back from the clock for each move (`Move
+    /// Overhead`, roadmap S4 step 3; 50 by default, up to
+    /// [`MAX_MOVE_OVERHEAD_MS`]): the time a move takes to reach the GUI or
+    /// server and be recorded, which the engine's own clock doesn't see.
+    pub move_overhead_ms: u64,
 }
 
 impl Default for EngineConfig {
@@ -56,6 +67,7 @@ impl Default for EngineConfig {
             hash_megabytes: DEFAULT_HASH_MEGABYTES,
             keep_hash: true,
             random_ties: true,
+            move_overhead_ms: DEFAULT_MOVE_OVERHEAD_MS,
         }
     }
 }
@@ -88,6 +100,9 @@ impl EngineConfig {
             "option name Clear Hash type button".to_string(),
             "option name KeepHash type check default true".to_string(),
             "option name RandomTies type check default true".to_string(),
+            format!(
+                "option name Move Overhead type spin default {DEFAULT_MOVE_OVERHEAD_MS} min 0 max {MAX_MOVE_OVERHEAD_MS}"
+            ),
         ]
     }
 
@@ -133,6 +148,14 @@ impl EngineConfig {
                 Ok(())
             }
             "clear hash" => Ok(()),
+            "move overhead" => {
+                let ms: u64 = value.and_then(|v| v.parse().ok()).ok_or_else(invalid)?;
+                if ms > MAX_MOVE_OVERHEAD_MS {
+                    return Err(invalid());
+                }
+                self.move_overhead_ms = ms;
+                Ok(())
+            }
             "keephash" => {
                 self.keep_hash = parse_check(value).ok_or_else(invalid)?;
                 Ok(())
@@ -273,5 +296,21 @@ mod tests {
                 Err(OptionError::InvalidValue { .. })
             ));
         }
+    }
+
+    #[test]
+    fn move_overhead_is_checked() {
+        let mut config = EngineConfig::default();
+        assert_eq!(config.move_overhead_ms, 50);
+        assert_eq!(config.set_option("Move Overhead", Some("300")), Ok(()));
+        assert_eq!(config.move_overhead_ms, 300);
+        for value in ["5001", "-1", "x"] {
+            assert!(
+                config.set_option("move overhead", Some(value)).is_err(),
+                "{value}"
+            );
+        }
+        assert_eq!(config.set_option("Move Overhead", Some("0")), Ok(()));
+        assert_eq!(config.move_overhead_ms, 0);
     }
 }
