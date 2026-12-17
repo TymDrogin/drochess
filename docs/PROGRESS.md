@@ -33,6 +33,7 @@ the code looks like. Notes on each row follow the tables.
 | S4.1: interruptible search | 2026-12-17 | 6.8 M (130,517,579 nodes, depth 6) | not run | 0 (same search without limits) | 548 KB (456 KB stripped) | 18.6 MB |
 | S4.2: search thread | 2026-12-17 | 6.4 M (130,517,579 nodes, depth 6) | not run | 0 (same search) | 572 KB (471 KB stripped) | 18.6 MB |
 | S4.3: time management | 2026-12-17 | 7.0 M (130,517,579 nodes, depth 6) | not run | not measured (played at the release, v0.7.1) | 576 KB (474 KB stripped) | 18.7 MB |
+| S3 + S4: piece-square tables, UCI and time management, `v0.7.1` | 2026-12-17 | 8.6 M (130,517,579 nodes, depth 6) | not run | won 198, lost 1, drew 1 of 200 vs `v0.7.0` at 10+0.1 (too lopsided for an Elo figure) | 576 KB (474 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -62,6 +63,7 @@ the code looks like. Notes on each row follow the tables.
 | S4.1: interruptible search | 1 | 3,123 | 3,696 | 160 | 234 (+10 ignored) | 0 | 15 | 5 | 7 | 9.9 s |
 | S4.2: search thread | 1 | 3,255 | 3,827 | 166 | 242 (+10 ignored) | 0 | 15 | 5 | 7 | 9.5 s |
 | S4.3: time management | 1 | 3,335 | 3,954 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 9.3 s |
+| S3 + S4: piece-square tables, UCI and time management, `v0.7.1` | 7 | 3,335 | 3,954 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 11.7 s |
 
 ### Notes
 
@@ -485,6 +487,16 @@ the code looks like. Notes on each row follow the tables.
   7 at about 0.5 s; with 10 s + 1 s it reaches depth 7 and is cut at the
   2.5 s hard limit; with 0.1 s it answers in 3 ms. Strength is measured at
   the release, v0.7.1 against v0.7.0, at equal time.
+- **S3 + S4, `v0.7.1`:** the two milestones as a whole, released together.
+  Against `v0.7.0` at 10 s + 0.1 s a move: 198 wins, 1 loss, 1 draw in 200
+  games (99.25 %); fastchess's Elo estimate (+849) has no usable error bar
+  at that score. `v0.7.0` ignores the clock and always searches 6
+  half-moves, so this is the practical comparison: a real game on a real
+  clock. `bench` 6: 73,652,489 → 130,517,579 nodes, from the piece-square
+  tables (fewer tied scores, fewer cut-offs). Next to `v0.7.0` on the same
+  machine, averages of 10 runs: 9.39 M/s (±5.6 %) → 8.63 M/s (±7.2 %),
+  −8.1 %, the cost of the table lookups in the evaluation. Perft not run:
+  move generation is unchanged since `v0.7.0`.
 
 ## How each column is measured
 

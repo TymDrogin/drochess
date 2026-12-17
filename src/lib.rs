@@ -17,8 +17,8 @@
 //! | [`position`] | a whole game state: the pieces, side to move, castling rights, en passant square, move counters and Zobrist hash; FEN in and out; [`make_move`](position::Position::make_move) |
 //! | [`movegen`] | every legal move in a position, the captures-only generator quiescence search uses, the check test, and perft |
 //! | [`eval`] | how good a position looks without looking ahead (material and piece-square tables) |
-//! | [`search`] | looks ahead a fixed number of moves with alpha-beta, a transposition table, MVV-LVA move ordering and quiescence search to pick a move |
-//! | [`uci`] | the text protocol: reads commands, runs them, prints answers; also `bench` |
+//! | [`search`] | looks ahead, to a depth or until a node or time limit, with alpha-beta, a transposition table, MVV-LVA move ordering and quiescence search to pick a move |
+//! | [`uci`] | the text protocol: reads commands, runs them, prints answers, runs the search on its own thread and budgets the clock; also `bench` |
 //! | [`config`] | the settings a GUI can change with `setoption` |
 //!
 //! ## Example

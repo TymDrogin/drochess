@@ -12,11 +12,12 @@ Lichess (M8) is postponed (D3). The work now is
 **v0.5.0**), and the [search milestones](#search-milestones-s1-s2-) have
 begun: [S1](#s1-iterative-deepening-and-a-transposition-table--release-v060)
 and [S2](#s2-quiescence-search-and-mvv-lva--release-v070) are done
-(releases **v0.6.0** and **v0.7.0**), and so is
-[S3](#s3-piece-square-tables) (piece-square tables, to be released with
-S4). [S4](#s4-uci-and-time-management--release-v071-with-s3) (UCI and time
-management, release **v0.7.1**) is in progress, then
-[T1](#t1-tests-and-tooling--release-v072) (tests and tooling, **v0.7.2**).
+(releases **v0.6.0** and **v0.7.0**), and so are
+[S3](#s3-piece-square-tables) (piece-square tables) and
+[S4](#s4-uci-and-time-management--release-v071-with-s3) (UCI and time
+management), released together as **v0.7.1**.
+[T1](#t1-tests-and-tooling--release-v072) (tests and tooling, **v0.7.2**)
+is next.
 
 ## How we work
 
@@ -494,8 +495,24 @@ to the author before anything is pushed:
 3. **Time management:** `wtime`, `btime`, `winc`, `binc` and `movestogo`
    become a time budget for each move, with a soft limit (don't start a
    new depth) and a hard limit (stop now). Model decided when it starts.
+   **Done 2026-12-17:** with 10 s each the engine answers after about
+   0.5 s (depth 7 after 1. e4 e5); the `Move Overhead` option (50 ms)
+   guards against lag. A later idea: don't start a depth that won't finish
+   before the hard limit.
 4. **Release v0.7.1** with S3 and S4 (Sonnet). Its match is played at
    equal time on the clock, not at equal depth.
+   **Done 2026-12-17:** against `v0.7.0` at 10 s + 0.1 s: 198 wins, 1
+   loss, 1 draw in 200 games (99.25 %), too lopsided for a precise Elo
+   figure. `v0.7.0` can't read the clock and always searches 6 half-moves.
+
+**Released v0.7.1 on 2026-12-17.** S3 and S4 are done. The piece-square
+tables gave the biggest strength jump so far, but almost doubled `bench`
+(fewer tied scores, so fewer cut-offs). S4 made the engine a proper UCI
+engine: it stops on command, thinks on its own thread and plays on the
+clock, so GUIs such as En Croissant no longer seem to freeze. What S4
+taught us: small, explained steps work well for thread code; every step
+kept `bench` at exactly 130,517,579 nodes. Measurements in
+`docs/PROGRESS.md`.
 
 Versions are bumped in smaller steps from here (decided 2026-12-17, D27):
 the S3 and S4 release is **v0.7.1**, not v0.8.0.
