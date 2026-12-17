@@ -278,4 +278,16 @@ mod tests {
         assert_eq!(nodes(16), 73_652_489);
         assert_eq!(nodes(0), 268_031_385);
     }
+
+    #[test]
+    #[ignore] // Tens of seconds in a release build: cargo test --release -- --ignored
+    fn with_piece_square_tables_the_count_is_fixed() {
+        // The default settings since S3.1, and the reference number for
+        // `drochess bench`.
+        let config = EngineConfig::default();
+        let nodes = bench(DEFAULT_BENCH_DEPTH, &config, &mut Vec::new())
+            .unwrap()
+            .nodes;
+        assert_eq!(nodes, 130_517_579);
+    }
 }

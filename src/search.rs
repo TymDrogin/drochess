@@ -860,6 +860,30 @@ mod tests {
     }
 
     #[test]
+    fn node_counts_and_results_with_piece_square_tables_are_pinned() {
+        // The default settings since S3.1: the tables on, with quiescence
+        // search and a table. The start position no longer has 20 equal moves.
+        let cases: [(&str, u8, &[&str], Score, u64); 3] = [
+            (crate::position::DEFAULT_FEN, 4, &["b1c3", "g1f3"], 0, 4551),
+            (
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+                3,
+                &["e2a6"],
+                50,
+                14_937,
+            ),
+            (
+                "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+                4,
+                &["b4f4"],
+                70,
+                2_228,
+            ),
+        ];
+        check_pins(&EngineConfig::default(), true, &cases);
+    }
+
+    #[test]
     fn node_counts_and_results_with_quiescence_are_pinned() {
         // The same positions with quiescence search (the default since
         // S2.2), without a table.

@@ -29,6 +29,7 @@ the code looks like. Notes on each row follow the tables.
 | S2.1: MVV-LVA | 2026-12-16 | 10.8 M (16,500,601 nodes, depth 6) | not run | not measured | 546 KB (453 KB stripped) | 18.6 MB |
 | S2.2: quiescence search | 2026-12-16 | 11.1 M (73,652,489 nodes, depth 6) | 48 M | +217 ± 51 vs S2.1 | 541 KB (449 KB stripped) | 18.6 MB |
 | S2: quiescence search, `v0.7.0` | 2026-12-16 | 11.5 M (73,652,489 nodes, depth 6) | 48 M | +241 ± 49 vs `v0.6.0` | 541 KB (449 KB stripped) | 18.7 MB |
+| S3.1: piece-square tables | 2026-12-17 | 10.4 M (130,517,579 nodes, depth 6) | not run | pending (200 games vs `v0.7.0`) | 544 KB (452 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -54,6 +55,7 @@ the code looks like. Notes on each row follow the tables.
 | S2.1: MVV-LVA | 0 | 2,991 | 2,719 | 141 | 202 (+8 ignored) | 0 | 15 | 5 | 7 | 6.7 s |
 | S2.2: quiescence search | 0 | 2,872 | 3,137 | 135 | 210 (+9 ignored) | 0 | 15 | 5 | 7 | 8.5 s |
 | S2: quiescence search, `v0.7.0` | 5 | 2,872 | 3,145 | 136 | 211 (+9 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
+| S3.1: piece-square tables | 1 | 2,985 | 3,337 | 147 | 219 (+9 ignored) | 0 | 15 | 5 | 7 | 7.5 s |
 
 ### Notes
 
@@ -420,6 +422,23 @@ the code looks like. Notes on each row follow the tables.
   release PR. What S2 did, from the rows above: MVV-LVA cut `bench` from
   96 M to 16.5 M positions with the same moves; quiescence search raised it
   to 73.7 M; the captures-only generator is 35 % faster than filtering.
+
+- **S3.1: piece-square tables (D36):** the Simplified Evaluation Function's
+  tables, computed from scratch in `evaluate`; option `PieceSquareTables`
+  (on by default). Next to `v0.7.0` on the same machine, averages of 10 runs:
+  `bench` (depth 6, `Hash` 16) goes from 73,652,489 nodes at 11.8 M/s
+  (±2.0 %), about 6.3 s, to 130,517,579 nodes at 10.4 M/s (±4.3 %), about
+  12.5 s: the time is about doubled (×2.00), 1.8 times the nodes at 11 % less
+  speed. The nodes go up because the evaluation now tells moves apart, so the
+  search finds fewer cut-offs and quiescence visits more captures; the speed
+  drops because each evaluation walks every piece. About 0.255 s per
+  position, under the 0.5 s per move that would make depth 6 too slow, so
+  depth 6 stays. With the option off, `bench` 6 still gives exactly
+  73,652,489 nodes (the material-only pins keep running with it off).
+  Perft is not run: move generation is unchanged. Strength: pending, the
+  200-game match against `v0.7.0` is played by the coordinator. The tables
+  were typed from memory of the source, since the sandbox could not reach the
+  wiki page: they need a check against it.
 
 ## How each column is measured
 
