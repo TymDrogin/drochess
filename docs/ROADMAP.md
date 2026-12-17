@@ -5,14 +5,14 @@ search, no UCI) to "plays complete legal games in the console and in a GUI",
 and then makes it stronger. The design choices behind it are in
 [DECISIONS.md](DECISIONS.md); the `Dn` references point there.
 
-**Status (2026-12-16):** M0–M7 are done, so the engine counts as done (D1).
+**Status (2026-12-17):** M0–M7 are done, so the engine counts as done (D1).
 Lichess (M8) is postponed (D3). The work now is
 [improving the engine](#improving-the-engine-next):
 [M9: Performance](#m9-performance--release-v050) is done (release
 **v0.5.0**), and the [search milestones](#search-milestones-s1-s2-) have
 begun: [S1](#s1-iterative-deepening-and-a-transposition-table--release-v060)
 and [S2](#s2-quiescence-search-and-mvv-lva--release-v070) are done
-(releases **v0.6.0** and **v0.7.0**); [S3](#later-search-milestones)
+(releases **v0.6.0** and **v0.7.0**); [S3](#s3-piece-square-tables--release-v080)
 (piece-square tables) is next.
 
 ## How we work
@@ -436,16 +436,40 @@ to 560 M nodes and was dropped; and the first MVV-LVA version used a
 fixed-size buffer that could not hold a long pseudo-legal list, which a
 test now pins. Measurements in `docs/PROGRESS.md`.
 
+#### S3: Piece-square tables → release **v0.8.0**
+
+Planned with the author on 2026-12-17 (D36). The evaluation counts only
+material, so the engine can't tell a knight in the centre from one in the
+corner, and shuffles pieces aimlessly in quiet positions. Piece-square
+tables give each piece a bonus or penalty for the square it stands on.
+
+1. **Piece-square tables** (Sonnet; D36). The Simplified Evaluation
+   Function's tables (Tomasz Michniewski), with a middlegame and an endgame
+   king table switched by that source's rule. Black reads them mirrored.
+   Computed from scratch in `evaluate`. Option `EvalKind` (combo:
+   `Material`, `PieceSquare`; default `PieceSquare`; `Material` scores as
+   today).
+   - Tests: flipping the board (colours swapped, mirrored top to bottom)
+     doesn't change the evaluation, on many positions; a few hand-checked
+     positions (a knight on e4 beats one on a1, the king's table switches
+     in the endgame).
+   - Measured by `bench` time and a 200-game match against `v0.7.0`.
+     `bench` node counts change, since the moves change.
+2. **Release v0.8.0** (Sonnet).
+3. *Optional, decided after step 1:* **tapered evaluation**: a middlegame
+   and an endgame table for every piece (for example PeSTO's), blended by
+   how much material is left. A third `EvalKind` value.
+
 #### Later search milestones
 
 The remaining search and evaluation features (D18), with piece-square
-tables next as S3, the clock as S4 and analysis as S5 (decided 2026-12-16):
+tables as S3 (above), the clock as S4 and analysis as S5 (decided
+2026-12-16):
 
-1. Piece-square-table evaluation (D19).
-2. Iterative deepening with time management (`wtime`, `btime`, `winc`,
+1. **S4:** Iterative deepening with time management (`wtime`, `btime`, `winc`,
    `binc`, `movestogo`, `movetime`); the search on its own thread so `stop`
    and `isready` answer while it thinks. This also brings `go infinite`.
-3. **S5: Analysis** (added 2026-12-16). What GUIs with an analysis view
+2. **S5: Analysis** (added 2026-12-16). What GUIs with an analysis view
    (En Croissant, Nibbler, Arena) use, on top of S4's `go infinite` and
    `stop`:
    - the `MultiPV` option: the best N moves, each with its exact score and
