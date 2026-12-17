@@ -31,6 +31,7 @@ the code looks like. Notes on each row follow the tables.
 | S2: quiescence search, `v0.7.0` | 2026-12-16 | 11.5 M (73,652,489 nodes, depth 6) | 48 M | +241 ± 49 vs `v0.6.0` | 541 KB (449 KB stripped) | 18.7 MB |
 | S3.1: piece-square tables | 2026-12-17 | 10.4 M (130,517,579 nodes, depth 6) | not run | +636 ± 198 vs `v0.7.0` (194 W, 4 L, 2 D) | 544 KB (452 KB stripped) | 18.7 MB |
 | S4.1: interruptible search | 2026-12-17 | 6.8 M (130,517,579 nodes, depth 6) | not run | 0 (same search without limits) | 548 KB (456 KB stripped) | 18.6 MB |
+| S4.2: search thread | 2026-12-17 | 6.4 M (130,517,579 nodes, depth 6) | not run | 0 (same search) | 572 KB (471 KB stripped) | 18.6 MB |
 
 ### Code
 
@@ -58,6 +59,7 @@ the code looks like. Notes on each row follow the tables.
 | S2: quiescence search, `v0.7.0` | 5 | 2,872 | 3,145 | 136 | 211 (+9 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
 | S3.1: piece-square tables | 1 | 2,985 | 3,337 | 147 | 219 (+9 ignored) | 0 | 15 | 5 | 7 | 7.5 s |
 | S4.1: interruptible search | 1 | 3,123 | 3,696 | 160 | 234 (+10 ignored) | 0 | 15 | 5 | 7 | 9.9 s |
+| S4.2: search thread | 1 | 3,255 | 3,827 | 166 | 242 (+10 ignored) | 0 | 15 | 5 | 7 | 9.5 s |
 
 ### Notes
 
@@ -457,6 +459,18 @@ the code looks like. Notes on each row follow the tables.
   why the column dropped. No match: the moves are the same as S3.1's at
   depth 6. Perft is not run: move generation is unchanged. The release build
   time (9.9 s) varies with the machine's load.
+- **S4.2: search thread (D37):** `go` runs the search on its own thread,
+  which gets copies of the position, history and settings and borrows the
+  transposition table and the random number generator until it ends.
+  `isready` answers at once, `stop` and `quit` stop the search and wait for
+  its `bestmove`, `go infinite` searches until `stop`, and every other
+  command waits for the search (after `go infinite`, stops it first).
+  `bench` doesn't use the thread and its search is unchanged: 130,517,579
+  nodes. Next to `dev` (S4.1) on the same machine, averages of 10 runs:
+  6.59 M/s (±7.5 %) → 6.40 M/s (±11.9 %), −2.8 %, inside the run-to-run
+  spread; the code `bench` runs didn't change. The binary grows by 24 KB
+  (thread and lock code from the standard library). No match: the moves
+  are the same as S4.1's.
 
 ## How each column is measured
 
