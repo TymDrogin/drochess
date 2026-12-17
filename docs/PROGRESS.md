@@ -29,7 +29,7 @@ the code looks like. Notes on each row follow the tables.
 | S2.1: MVV-LVA | 2026-12-16 | 10.8 M (16,500,601 nodes, depth 6) | not run | not measured | 546 KB (453 KB stripped) | 18.6 MB |
 | S2.2: quiescence search | 2026-12-16 | 11.1 M (73,652,489 nodes, depth 6) | 48 M | +217 ± 51 vs S2.1 | 541 KB (449 KB stripped) | 18.6 MB |
 | S2: quiescence search, `v0.7.0` | 2026-12-16 | 11.5 M (73,652,489 nodes, depth 6) | 48 M | +241 ± 49 vs `v0.6.0` | 541 KB (449 KB stripped) | 18.7 MB |
-| S3.1: piece-square tables | 2026-12-17 | 10.4 M (130,517,579 nodes, depth 6) | not run | pending (200 games vs `v0.7.0`) | 544 KB (452 KB stripped) | 18.7 MB |
+| S3.1: piece-square tables | 2026-12-17 | 10.4 M (130,517,579 nodes, depth 6) | not run | +636 ± 198 vs `v0.7.0` (194 W, 4 L, 2 D) | 544 KB (452 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -435,10 +435,14 @@ the code looks like. Notes on each row follow the tables.
   position, under the 0.5 s per move that would make depth 6 too slow, so
   depth 6 stays. With the option off, `bench` 6 still gives exactly
   73,652,489 nodes (the material-only pins keep running with it off).
-  Perft is not run: move generation is unchanged. Strength: pending, the
-  200-game match against `v0.7.0` is played by the coordinator. The tables
-  were typed from memory of the source, since the sandbox could not reach the
-  wiki page: they need a check against it.
+  Perft is not run: move generation is unchanged. Strength against
+  `v0.7.0`: **+636 ± 198 Elo** (200 games at 10 s + 0.1 s,
+  `noob_3moves_500.epd`, played by the coordinator on `dev` at 79bfa86: 194
+  wins, 4 losses, 2 draws, 97.5 %, no time losses). At a score this lopsided
+  the Elo figure is very imprecise; the score is the reliable part. The
+  tables were typed from memory, since the sandbox could not reach the wiki
+  page; the coordinator then checked all seven against the Simplified
+  Evaluation Function and they match.
 
 ## How each column is measured
 

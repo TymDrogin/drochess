@@ -454,11 +454,11 @@ tables give each piece a bonus or penalty for the square it stands on.
      in the endgame).
    - Measured by `bench` time and a 200-game match against `v0.7.0`.
      `bench` node counts change, since the moves change.
-   **Done 2026-12-17 (result pending):** `bench` at depth 6 went from
+   **Done 2026-12-17:** `bench` at depth 6 went from
    73.7 M positions and about 6.3 s to 130.5 M and about 12.5 s (about
    0.255 s a position, so depth 6 stays). With the option off, `bench` still
-   gives 73,652,489. The match against `v0.7.0` is pending (the coordinator
-   plays it).
+   gives 73,652,489. The match against `v0.7.0`: 194 wins, 4 losses, 2 draws
+   (97.5 %), +636 ± 198 Elo; at that score the Elo figure is very imprecise.
 2. **Release v0.8.0** (Sonnet).
 3. *Optional, decided after step 1:* **tapered evaluation**: a middlegame
    and an endgame table for every piece (for example PeSTO's), blended by
