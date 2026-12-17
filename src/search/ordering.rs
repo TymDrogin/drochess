@@ -27,13 +27,13 @@ fn capture_key(pos: &Position, m: Move) -> u16 {
         PieceType::Pawn
     } else {
         pos.board
-            .get_piece_at_square(to)
-            .map_or(PieceType::Pawn, |(pt, _)| pt)
+            .piece_type_at(to, pos.side_to_move.opposite())
+            .unwrap_or(PieceType::Pawn)
     };
     let attacker = pos
         .board
-        .get_piece_at_square(from)
-        .map_or(PieceType::Pawn, |(pt, _)| pt);
+        .piece_type_at(from, pos.side_to_move)
+        .unwrap_or(PieceType::Pawn);
     // The king is worth 0 in PIECE_VALUES but is the most valuable attacker.
     let attacker_value = if attacker == PieceType::King {
         PIECE_VALUES[PieceType::Queen as usize] + 1

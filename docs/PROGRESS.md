@@ -29,6 +29,7 @@ the code looks like. Notes on each row follow the tables.
 | S2.1: MVV-LVA | 2026-12-16 | 10.8 M (16,500,601 nodes, depth 6) | not run | not measured | 546 KB (453 KB stripped) | 18.6 MB |
 | S2.2: quiescence search | 2026-12-16 | 11.1 M (73,652,489 nodes, depth 6) | 48 M | +217 ± 51 vs S2.1 | 541 KB (449 KB stripped) | 18.6 MB |
 | S2: quiescence search, `v0.7.0` | 2026-12-16 | 11.5 M (73,652,489 nodes, depth 6) | 48 M | +241 ± 49 vs `v0.6.0` | 541 KB (449 KB stripped) | 18.7 MB |
+| Piece lookup by side | 2026-12-17 | 10.6 M (73,652,489 nodes, depth 6) | 40 M | 0 (same search) | 554 KB (462 KB stripped) | 18.6 MB |
 
 ### Code
 
@@ -54,9 +55,19 @@ the code looks like. Notes on each row follow the tables.
 | S2.1: MVV-LVA | 0 | 2,991 | 2,719 | 141 | 202 (+8 ignored) | 0 | 15 | 5 | 7 | 6.7 s |
 | S2.2: quiescence search | 0 | 2,872 | 3,137 | 135 | 210 (+9 ignored) | 0 | 15 | 5 | 7 | 8.5 s |
 | S2: quiescence search, `v0.7.0` | 5 | 2,872 | 3,145 | 136 | 211 (+9 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
+| Piece lookup by side | 1 | 2,879 | 3,158 | 136 | 212 (+9 ignored) | 0 | 15 | 5 | 7 | 10.2 s |
 
 ### Notes
 
+- **Piece lookup by side:** `Board::piece_type_at(square, side)` scans six
+  bitboards instead of twelve; MVV-LVA ordering uses it for the victim and
+  the attacker. Same node counts (73,652,489; 16,500,601 without
+  quiescence). `bench` vs `v0.7.0` on the same machine: +8.6%, but the
+  run-to-run spread is about ±13%, so the gain is likely real (the profile
+  put 24% in this sort) yet not proven by this measurement. The perft
+  column ran because `src/position` changed; its +9% is noise, since move
+  generation is unchanged. Speeds in the rows are from different
+  machines/runs than earlier rows; compare only the same-machine figures.
 - **`v0.1.0`:** no search yet. Memory measured while running the demo in
   `main.rs`, since there is no `bench`. Most clippy warnings are dead code.
 - **M1:** code moved into `types`, `position` and `movegen`; `Bitboard`

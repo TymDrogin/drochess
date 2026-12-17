@@ -59,6 +59,16 @@ impl Board {
                 (pt, side)
             })
     }
+    /// The type of `side`'s piece on `square`, or `None` if `side` has none
+    /// there. Checks only `side`'s six bitboards, so it is twice as fast as
+    /// [`Board::get_piece_at_square`] when the side is known.
+    #[inline]
+    pub fn piece_type_at(&self, square: Square, side: Side) -> Option<PieceType> {
+        let start = side as usize * PIECE_TYPES_NUM;
+        (0..PIECE_TYPES_NUM)
+            .find(|&i| self.pieces[start + i].contains(square))
+            .map(|i| PieceType::from_u8(i as u8))
+    }
     /// Puts a piece on `square`, which must be empty.
     #[inline(always)]
     pub fn add_piece(&mut self, square: Square, pt: PieceType, side: Side) {
@@ -144,6 +154,23 @@ mod tests {
         assert!(indices.contains(&sq1.get_index()));
         assert!(indices.contains(&sq2.get_index()));
         assert_eq!(indices.len(), 2);
+    }
+
+    #[test]
+    fn test_piece_type_at() {
+        let mut board = Board::default();
+        let sq = Square::new_from_algebraic_notation("d5").unwrap();
+
+        assert_eq!(board.piece_type_at(sq, Side::White), None);
+        assert_eq!(board.piece_type_at(sq, Side::Black), None);
+
+        board.add_piece(sq, PieceType::Knight, Side::Black);
+
+        assert_eq!(
+            board.piece_type_at(sq, Side::Black),
+            Some(PieceType::Knight)
+        );
+        assert_eq!(board.piece_type_at(sq, Side::White), None);
     }
 
     #[test]

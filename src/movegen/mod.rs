@@ -52,8 +52,8 @@ const CAPTURE_PROMOTIONS: [MoveFlags; 4] = [
 
 /// Every pseudo-legal move for the side to move.
 pub fn pseudo_legal_moves(pos: &Position) -> Vec<Move> {
-    // 218 is the most moves any legal chess position has, so the list never
-    // grows after this allocation.
+    // 218 is the most moves any legal chess position has. A pseudo-legal list
+    // can hold more; the Vec then simply grows. Almost every position fits.
     let mut moves = Vec::with_capacity(218);
     let masks = Masks::new(pos);
 
