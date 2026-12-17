@@ -11,6 +11,12 @@ pub const MAX_HASH_MEGABYTES: usize = 1024;
 /// The transposition table's size when no `setoption` changes it, in megabytes.
 pub const DEFAULT_HASH_MEGABYTES: usize = 16;
 
+/// The largest `Move Overhead` a GUI can set, in milliseconds.
+pub const MAX_MOVE_OVERHEAD_MS: u64 = 5000;
+
+/// `Move Overhead` when no `setoption` changes it, in milliseconds.
+pub const DEFAULT_MOVE_OVERHEAD_MS: u64 = 50;
+
 /// Every setting the engine reads. `Default` is the configuration a GUI
 /// gets before it sends any `setoption`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +34,10 @@ pub struct EngineConfig {
     /// is quiet, instead of scoring it in the middle of an exchange. Off
     /// scores the position as soon as the depth is reached.
     pub quiescence: bool,
+    /// Piece-square tables in the evaluation (`PieceSquareTables`, D36; on
+    /// by default): each piece gets a bonus or penalty for its square, on
+    /// top of its material value. Off counts material only.
+    pub piece_square_tables: bool,
     /// The transposition table's size in megabytes (`Hash`, D31): 16 by
     /// default, up to [`MAX_HASH_MEGABYTES`]. 0 means no table at all.
     pub hash_megabytes: usize,
@@ -40,6 +50,11 @@ pub struct EngineConfig {
     /// `Seed` can make repeatable. Off: the first of them in move-generation
     /// order, with no random choice.
     pub random_ties: bool,
+    /// Milliseconds kept back from the clock for each move (`Move
+    /// Overhead`, roadmap S4 step 3; 50 by default, up to
+    /// [`MAX_MOVE_OVERHEAD_MS`]): the time a move takes to reach the GUI or
+    /// server and be recorded, which the engine's own clock doesn't see.
+    pub move_overhead_ms: u64,
 }
 
 impl Default for EngineConfig {
@@ -48,9 +63,11 @@ impl Default for EngineConfig {
             seed: 0,
             alpha_beta: true,
             quiescence: true,
+            piece_square_tables: true,
             hash_megabytes: DEFAULT_HASH_MEGABYTES,
             keep_hash: true,
             random_ties: true,
+            move_overhead_ms: DEFAULT_MOVE_OVERHEAD_MS,
         }
     }
 }
@@ -76,12 +93,16 @@ impl EngineConfig {
             format!("option name Seed type spin default 0 min 0 max {MAX_SEED}"),
             "option name AlphaBeta type check default true".to_string(),
             "option name Quiescence type check default true".to_string(),
+            "option name PieceSquareTables type check default true".to_string(),
             format!(
                 "option name Hash type spin default {DEFAULT_HASH_MEGABYTES} min 0 max {MAX_HASH_MEGABYTES}"
             ),
             "option name Clear Hash type button".to_string(),
             "option name KeepHash type check default true".to_string(),
             "option name RandomTies type check default true".to_string(),
+            format!(
+                "option name Move Overhead type spin default {DEFAULT_MOVE_OVERHEAD_MS} min 0 max {MAX_MOVE_OVERHEAD_MS}"
+            ),
         ]
     }
 
@@ -114,6 +135,10 @@ impl EngineConfig {
                 self.quiescence = parse_check(value).ok_or_else(invalid)?;
                 Ok(())
             }
+            "piecesquaretables" => {
+                self.piece_square_tables = parse_check(value).ok_or_else(invalid)?;
+                Ok(())
+            }
             "hash" => {
                 let megabytes: usize = value.and_then(|v| v.parse().ok()).ok_or_else(invalid)?;
                 if megabytes > MAX_HASH_MEGABYTES {
@@ -123,6 +148,14 @@ impl EngineConfig {
                 Ok(())
             }
             "clear hash" => Ok(()),
+            "move overhead" => {
+                let ms: u64 = value.and_then(|v| v.parse().ok()).ok_or_else(invalid)?;
+                if ms > MAX_MOVE_OVERHEAD_MS {
+                    return Err(invalid());
+                }
+                self.move_overhead_ms = ms;
+                Ok(())
+            }
             "keephash" => {
                 self.keep_hash = parse_check(value).ok_or_else(invalid)?;
                 Ok(())
@@ -205,6 +238,23 @@ mod tests {
     }
 
     #[test]
+    fn piece_square_tables_are_on_by_default_and_can_be_switched_off() {
+        let mut config = EngineConfig::default();
+        assert!(config.piece_square_tables);
+        assert_eq!(
+            config.set_option("PieceSquareTables", Some("false")),
+            Ok(())
+        );
+        assert!(!config.piece_square_tables);
+        assert!(matches!(
+            config.set_option("piecesquaretables", Some("0")),
+            Err(OptionError::InvalidValue { .. })
+        ));
+        assert_eq!(config.set_option("piecesquaretables", Some("true")), Ok(()));
+        assert!(config.piece_square_tables);
+    }
+
+    #[test]
     fn hash_is_16_megabytes_by_default_and_can_be_changed() {
         let mut config = EngineConfig::default();
         assert_eq!(config.hash_megabytes, 16);
@@ -246,5 +296,21 @@ mod tests {
                 Err(OptionError::InvalidValue { .. })
             ));
         }
+    }
+
+    #[test]
+    fn move_overhead_is_checked() {
+        let mut config = EngineConfig::default();
+        assert_eq!(config.move_overhead_ms, 50);
+        assert_eq!(config.set_option("Move Overhead", Some("300")), Ok(()));
+        assert_eq!(config.move_overhead_ms, 300);
+        for value in ["5001", "-1", "x"] {
+            assert!(
+                config.set_option("move overhead", Some(value)).is_err(),
+                "{value}"
+            );
+        }
+        assert_eq!(config.set_option("Move Overhead", Some("0")), Ok(()));
+        assert_eq!(config.move_overhead_ms, 0);
     }
 }

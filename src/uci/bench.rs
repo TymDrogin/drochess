@@ -31,7 +31,7 @@ const BENCH_SEED: u64 = 1;
 /// The positions, from Stockfish's `benchmark.cpp` without its Chess960
 /// ones: openings, middlegames, endgames, mates to find and stalemates. A FEN may
 /// be followed by `moves …`, as in a UCI `position` command.
-const POSITIONS: [&str; 49] = [
+pub(crate) const POSITIONS: [&str; 49] = [
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
     "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 10",
     "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 11",
@@ -178,6 +178,7 @@ mod tests {
         // search does.
         let config = EngineConfig {
             quiescence: false,
+            piece_square_tables: false,
             ..EngineConfig::default()
         };
         let mut out = Vec::new();
@@ -187,7 +188,15 @@ mod tests {
         assert!(text.contains(&format!("Nodes searched  : {}\n", result.nodes)));
         assert_eq!(result.nodes, EXPECTED_DEPTH_1_NODES);
         // With quiescence (the default), the captures after each move too.
-        let result = bench(1, &EngineConfig::default(), &mut Vec::new()).unwrap();
+        let result = bench(
+            1,
+            &EngineConfig {
+                piece_square_tables: false,
+                ..EngineConfig::default()
+            },
+            &mut Vec::new(),
+        )
+        .unwrap();
         assert_eq!(result.nodes, EXPECTED_DEPTH_1_NODES_WITH_QUIESCENCE);
     }
 
@@ -200,6 +209,7 @@ mod tests {
         let config = EngineConfig {
             hash_megabytes,
             quiescence: false,
+            piece_square_tables: false,
             ..EngineConfig::default()
         };
         bench(depth, &config, &mut Vec::new()).unwrap().nodes
@@ -258,6 +268,7 @@ mod tests {
         let nodes = |hash_megabytes| {
             let config = EngineConfig {
                 hash_megabytes,
+                piece_square_tables: false,
                 ..EngineConfig::default()
             };
             bench(DEFAULT_BENCH_DEPTH, &config, &mut Vec::new())
@@ -266,5 +277,17 @@ mod tests {
         };
         assert_eq!(nodes(16), 73_652_489);
         assert_eq!(nodes(0), 268_031_385);
+    }
+
+    #[test]
+    #[ignore] // Tens of seconds in a release build: cargo test --release -- --ignored
+    fn with_piece_square_tables_the_count_is_fixed() {
+        // The default settings since S3.1, and the reference number for
+        // `drochess bench`.
+        let config = EngineConfig::default();
+        let nodes = bench(DEFAULT_BENCH_DEPTH, &config, &mut Vec::new())
+            .unwrap()
+            .nodes;
+        assert_eq!(nodes, 130_517_579);
     }
 }

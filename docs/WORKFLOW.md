@@ -18,6 +18,11 @@ Every piece of work in the [roadmap](ROADMAP.md) goes through the same steps:
 Nothing is pushed to `dev` or `main` directly. `main` is updated from `dev` at
 releases.
 
+**Fewer pull requests** (2026-12-17): plan and docs changes ride in the
+next task's pull request (for example a roadmap tick, or the plan for the
+next step). A pull request with only docs is opened when no task is
+running to carry it.
+
 ## What a worktree is
 
 A git repository normally has one working folder, so it can only have one

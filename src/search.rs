@@ -41,6 +41,12 @@
 //! position is quiet, so it doesn't "win" material that would be taken back
 //! just beyond its depth. The `Quiescence` option turns it off.
 //!
+//! Stopping early (D37): [`search_limited`] can also stop at a node limit,
+//! at a deadline, or when another part of the engine sets a shared flag.
+//! Every 2,048 nodes the search checks them; once one is reached, every
+//! node returns at once without storing anything, the depth being searched
+//! is thrown away, and the last fully searched depth answers.
+//!
 //! Draws (D20): a position that repeats one earlier in the game or in the
 //! search line, or that reaches the 50-move rule, scores 0. Counting the
 //! first repeat as a draw, as Stockfish does inside its search, is enough:
@@ -48,6 +54,9 @@
 
 mod ordering;
 pub mod tt;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 use crate::config::EngineConfig;
 use crate::eval::{evaluate, Score};
@@ -71,6 +80,14 @@ const INFINITY: Score = MATE + 1;
 /// gets anywhere near this deep.
 pub(crate) const MAX_MATE_PLY: Score = 256;
 
+/// How often the search checks its limits, in nodes (D37): often enough to
+/// stop within a fraction of a millisecond, rarely enough to cost nothing.
+const CHECK_INTERVAL: u64 = 2048;
+
+/// The deepest search a `go` with a node or time limit but no depth runs:
+/// in practice, until the limit is reached.
+pub const MAX_DEPTH: u8 = 64;
+
 /// What a search found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SearchResult {
@@ -80,7 +97,41 @@ pub struct SearchResult {
     pub score: Score,
     /// Positions visited: every position reached by a move, leaves included.
     pub nodes: u64,
+    /// The last depth searched to the end, which the move and score come
+    /// from. 0 when there is no legal move, or when the search stopped
+    /// before depth 1 was finished.
+    pub depth: u8,
 }
+
+/// When a search stops (D37). Without a node limit or a deadline, it stops
+/// after `max_depth`; with several limits, the first one reached wins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// The deepest depth to search, in half-moves (at least 1).
+    pub max_depth: u8,
+    /// Stop after this many nodes: exactly this many are counted.
+    pub max_nodes: Option<u64>,
+    /// Stop once this moment has passed (the hard limit).
+    pub deadline: Option<Instant>,
+    /// Don't start another depth once this moment has passed (the soft
+    /// limit): the depth just finished answers.
+    pub soft_deadline: Option<Instant>,
+}
+
+impl Limits {
+    /// A search to `max_depth`, with no other limit.
+    pub fn depth(max_depth: u8) -> Self {
+        Self {
+            max_depth,
+            max_nodes: None,
+            deadline: None,
+            soft_deadline: None,
+        }
+    }
+}
+
+/// The flag of a search that nothing can interrupt: never set.
+static NEVER_INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
 /// Searches `pos` to `depth` half-moves (at least 1) and returns the best
 /// move. `history` holds the Zobrist keys of the game's earlier positions,
@@ -137,17 +188,74 @@ pub fn search_with_info(
     config: &EngineConfig,
     table: Option<&mut TranspositionTable>,
     rng: &mut fastrand::Rng,
+    on_depth_completed: impl FnMut(&DepthInfo),
+) -> SearchResult {
+    search_limited(
+        pos,
+        history,
+        Limits::depth(depth),
+        config,
+        table,
+        rng,
+        &NEVER_INTERRUPTED,
+        on_depth_completed,
+    )
+}
+
+/// [`search_with_info`] that can stop early (D37): at `limits`, or as soon
+/// as it sees `interrupt` set, which it checks every 2,048 nodes with its
+/// node and time limits. The depth being searched when it stops is thrown
+/// away: the move, score and tied moves are those of the last depth
+/// searched to the end, exactly as a search to that depth finds them.
+///
+/// `on_depth_completed` is called after each depth is searched to the end,
+/// as in [`search_with_info`]. If the search stopped and the move picked
+/// among the tied ones isn't the one that depth's call showed, it is called
+/// once more for that depth, with the picked move's line.
+///
+/// If the search stops before depth 1 is finished, it still returns a legal
+/// move: the table's best move for this position if it has one, otherwise
+/// the first move in search order, with score 0 and depth 0, without
+/// calling `on_depth_completed` or drawing from `rng`.
+#[allow(clippy::too_many_arguments)]
+pub fn search_limited(
+    pos: &Position,
+    history: &[u64],
+    limits: Limits,
+    config: &EngineConfig,
+    table: Option<&mut TranspositionTable>,
+    rng: &mut fastrand::Rng,
+    interrupt: &AtomicBool,
     mut on_depth_completed: impl FnMut(&DepthInfo),
 ) -> SearchResult {
-    let depth = depth.max(1);
+    let max_depth = limits.max_depth.max(1);
     let mut searcher = Searcher::new(config, history);
     searcher.table = table;
-    let root = searcher.iterative_deepening(pos, depth, &mut on_depth_completed);
+    searcher.set_limits(&limits, interrupt);
+    let Some(Completed { depth, root }) =
+        searcher.iterative_deepening(pos, max_depth, &mut on_depth_completed)
+    else {
+        // Stopped inside depth 1: any legal move beats none. Ordered as
+        // the root orders them, so the table's move comes first.
+        let mut moves = legal_moves(pos);
+        order_moves(
+            pos,
+            &mut moves,
+            searcher.probe(pos.zobrist_key).and_then(|e| e.best_move),
+        );
+        return SearchResult {
+            best_move: moves.first().copied(),
+            score: 0,
+            nodes: searcher.nodes,
+            depth: 0,
+        };
+    };
     if root.lines.is_empty() {
         return SearchResult {
             best_move: None,
             score: root.score,
             nodes: searcher.nodes,
+            depth: 0,
         };
     }
     let chosen = if config.random_ties {
@@ -156,16 +264,21 @@ pub fn search_with_info(
         0
     };
     let pv = &root.lines[chosen];
-    on_depth_completed(&DepthInfo {
-        depth,
-        score: root.score,
-        nodes: searcher.nodes,
-        pv,
-    });
+    // The deepest depth wasn't shown yet (see `iterative_deepening`); a
+    // shallower one was, with its first line, which may not be the pick.
+    if depth == max_depth || chosen != 0 {
+        on_depth_completed(&DepthInfo {
+            depth,
+            score: root.score,
+            nodes: searcher.nodes,
+            pv,
+        });
+    }
     SearchResult {
         best_move: Some(pv[0]),
         score: root.score,
         nodes: searcher.nodes,
+        depth,
     }
 }
 
@@ -179,6 +292,22 @@ struct RootSearchResult {
     lines: Vec<Vec<Move>>,
 }
 
+/// How a search of the root to one depth ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RootOutcome {
+    /// Every move was searched.
+    Done(RootSearchResult),
+    /// A limit was reached first; what was found is thrown away.
+    Interrupted,
+}
+
+/// The last depth that iterative deepening searched to the end, and what
+/// the root's search to that depth found.
+struct Completed {
+    depth: u8,
+    root: RootSearchResult,
+}
+
 /// The state of one search: the settings it reads, the nodes counted, the
 /// transposition table it uses, and the keys of every position before the
 /// current one: the game's, then the search line's, which grows and shrinks
@@ -186,6 +315,7 @@ struct RootSearchResult {
 struct Searcher<'t> {
     alpha_beta: bool,
     quiescence: bool,
+    piece_square_tables: bool,
     /// The transposition table, borrowed from its owner (the UCI engine, or
     /// `bench`) for this one search; `None` searches without one.
     table: Option<&'t mut TranspositionTable>,
@@ -195,6 +325,19 @@ struct Searcher<'t> {
     /// search goes: `pv[ply]` is the best line found so far from the
     /// position `ply` half-moves below the root (a "triangular" PV table).
     pv: Vec<Vec<Move>>,
+    /// Set by another part of the engine to stop the search (D37).
+    interrupt: &'t AtomicBool,
+    max_nodes: Option<u64>,
+    deadline: Option<Instant>,
+    soft_deadline: Option<Instant>,
+    /// The node count at which the limits are checked next: the next
+    /// multiple of [`CHECK_INTERVAL`], or the node limit if it comes first,
+    /// so that the search stops at exactly the node limit.
+    next_check: u64,
+    /// Set once a limit is reached, and never cleared: from then on every
+    /// node returns at once, and every caller, on seeing it after a child
+    /// returns, returns too without using the child's score.
+    stopped: bool,
 }
 
 impl<'t> Searcher<'t> {
@@ -203,11 +346,54 @@ impl<'t> Searcher<'t> {
         Self {
             alpha_beta: config.alpha_beta,
             quiescence: config.quiescence,
+            piece_square_tables: config.piece_square_tables,
             table: None,
             nodes: 0,
             history: history.to_vec(),
             pv: Vec::new(),
+            interrupt: &NEVER_INTERRUPTED,
+            max_nodes: None,
+            deadline: None,
+            soft_deadline: None,
+            next_check: CHECK_INTERVAL,
+            stopped: false,
         }
+    }
+
+    /// Makes the search stop at `limits`' node limit and deadline, or when
+    /// `interrupt` is set. The depth limit is passed to
+    /// [`Searcher::iterative_deepening`] instead.
+    fn set_limits(&mut self, limits: &Limits, interrupt: &'t AtomicBool) {
+        self.interrupt = interrupt;
+        self.max_nodes = limits.max_nodes;
+        self.deadline = limits.deadline;
+        self.soft_deadline = limits.soft_deadline;
+        self.next_check = CHECK_INTERVAL.min(limits.max_nodes.unwrap_or(u64::MAX));
+    }
+
+    /// Called right after a node is counted: whether the search must stop
+    /// now. Only one comparison, except every [`CHECK_INTERVAL`] nodes.
+    #[inline(always)]
+    fn out_of_budget(&mut self) -> bool {
+        self.nodes >= self.next_check && self.check_limits()
+    }
+
+    /// Checks the node limit, the deadline and the interrupt flag, sets
+    /// `stopped` if one is reached, and plans the next check.
+    #[cold]
+    #[inline(never)]
+    fn check_limits(&mut self) -> bool {
+        // The clock is read only when there is a deadline. `Relaxed` is
+        // enough: the flag carries no other data, and seeing it a check
+        // late only costs 2,048 nodes.
+        self.stopped = self.max_nodes.is_some_and(|max| self.nodes >= max)
+            || self
+                .deadline
+                .is_some_and(|deadline| Instant::now() >= deadline)
+            || self.interrupt.load(Ordering::Relaxed);
+        let next = (self.nodes / CHECK_INTERVAL + 1) * CHECK_INTERVAL;
+        self.next_check = next.min(self.max_nodes.unwrap_or(u64::MAX));
+        self.stopped
     }
 
     /// Searches `child`, the position after the side to move in `pos`
@@ -230,43 +416,76 @@ impl<'t> Searcher<'t> {
     }
 
     /// Iterative deepening: searches the root to depth 1, 2, … up to
-    /// `depth` and returns the last round's result. Each round tries the
-    /// previous round's best move first (the first of the tied ones in
-    /// move-generation order), then the rest in generation order. Calls
-    /// `on_depth_completed` after each depth but the last is fully
-    /// searched, with the first line.
+    /// `max_depth`, or until a limit stops it (inside a depth, or after one
+    /// once the soft deadline has passed), and returns the last depth
+    /// searched to the end, or `None` if the search stopped inside depth 1.
+    /// Each round tries the previous round's best move first (the first of
+    /// the tied ones in move-generation order), then the rest in generation
+    /// order. Calls `on_depth_completed` after each depth but `max_depth`
+    /// is fully searched, with the first line.
     fn iterative_deepening(
+        &mut self,
+        pos: &Position,
+        max_depth: u8,
+        on_depth_completed: &mut impl FnMut(&DepthInfo),
+    ) -> Option<Completed> {
+        let mut completed = None;
+        let mut previous_best = None;
+        for depth in 1..=max_depth {
+            let RootOutcome::Done(root) = self.search_root(pos, depth, previous_best) else {
+                break; // Thrown away: the last completed depth answers.
+            };
+            let Some(line) = root.lines.first() else {
+                // No legal move: every depth says the same.
+                return Some(Completed { depth, root });
+            };
+            if depth < max_depth {
+                on_depth_completed(&DepthInfo {
+                    depth,
+                    score: root.score,
+                    nodes: self.nodes,
+                    pv: line,
+                });
+            }
+            previous_best = Some(line[0]);
+            completed = Some(Completed { depth, root });
+            // The soft limit: the clock is read only when there is one.
+            if self
+                .soft_deadline
+                .is_some_and(|soft| Instant::now() >= soft)
+            {
+                break;
+            }
+        }
+        completed
+    }
+
+    /// [`Searcher::iterative_deepening`] to `depth` without limits: the
+    /// root's result at that depth.
+    #[cfg(test)]
+    fn deepen(
         &mut self,
         pos: &Position,
         depth: u8,
         on_depth_completed: &mut impl FnMut(&DepthInfo),
     ) -> RootSearchResult {
-        let mut previous_best = None;
-        for d in 1..depth {
-            let root = self.search_root(pos, d, previous_best);
-            let Some(line) = root.lines.first() else {
-                return root; // No legal move: every depth says the same.
-            };
-            on_depth_completed(&DepthInfo {
-                depth: d,
-                score: root.score,
-                nodes: self.nodes,
-                pv: line,
-            });
-            previous_best = Some(line[0]);
-        }
-        self.search_root(pos, depth, previous_best)
+        self.iterative_deepening(pos, depth, on_depth_completed)
+            .expect("no limit was set")
+            .root
     }
 
     /// [`Searcher::search_root`] in generation order, keeping only the moves: the
     /// best score and every move that reaches it.
     #[cfg(test)]
     fn best_moves(&mut self, pos: &Position, depth: u8) -> (Score, Vec<Move>) {
-        let root = self.search_root(pos, depth, None);
+        let RootOutcome::Done(root) = self.search_root(pos, depth, None) else {
+            panic!("no limit was set");
+        };
         (root.score, root.lines.iter().map(|line| line[0]).collect())
     }
 
-    /// The root of the search, to `depth`: see [`RootSearchResult`]. `previous_best`,
+    /// The root of the search, to `depth`: see [`RootSearchResult`], or
+    /// [`RootOutcome::Interrupted`] if a limit stopped it. `previous_best`,
     /// when it is a legal move, is searched before the others; in the first
     /// round, when there is none yet, the table's best move for this
     /// position (from an earlier move of the game) takes its place. The root
@@ -286,7 +505,7 @@ impl<'t> Searcher<'t> {
         pos: &Position,
         depth: u8,
         previous_best: Option<Move>,
-    ) -> RootSearchResult {
+    ) -> RootOutcome {
         let needed = usize::from(depth) + 1;
         if self.pv.len() < needed {
             self.pv.resize_with(needed, || Vec::with_capacity(needed));
@@ -306,6 +525,9 @@ impl<'t> Searcher<'t> {
             };
             let child = pos.make_move(m);
             let score = self.search_child(pos, &child, depth, 0, alpha, INFINITY);
+            if self.stopped {
+                return RootOutcome::Interrupted;
+            }
             if score > best_score {
                 best_score = score;
                 best.clear();
@@ -323,16 +545,16 @@ impl<'t> Searcher<'t> {
             }
         }
         if best.is_empty() {
-            return RootSearchResult {
+            return RootOutcome::Done(RootSearchResult {
                 score: no_moves_score(pos, 0),
                 lines: Vec::new(),
-            };
+            });
         }
         best.sort_unstable_by_key(|&(i, _)| i);
-        RootSearchResult {
+        RootOutcome::Done(RootSearchResult {
             score: best_score,
             lines: best.into_iter().map(|(_, line)| line).collect(),
-        }
+        })
     }
 
     /// Records `m` as the best move found so far at `ply`: that ply's
@@ -367,6 +589,9 @@ impl<'t> Searcher<'t> {
     /// stays empty, so the `info` line's `pv` can be shorter than the depth.
     /// Otherwise the stored best move is searched first, and the result is
     /// stored when the moves are done.
+    ///
+    /// Once the search is stopped (D37), it returns 0 at once, a score the
+    /// caller must not use, and stores nothing.
     fn negamax(
         &mut self,
         pos: &Position,
@@ -376,6 +601,9 @@ impl<'t> Searcher<'t> {
         beta: Score,
     ) -> Score {
         self.nodes += 1;
+        if self.out_of_budget() {
+            return 0;
+        }
         self.pv[ply as usize].clear();
         if pos.repetitions(&self.history) > 0 {
             return 0;
@@ -390,11 +618,12 @@ impl<'t> Searcher<'t> {
         }
         if depth == 0 {
             // Leaves are not stored in the table (see `quiescence`).
-            return if self.quiescence {
-                self.quiescence(pos, alpha, beta)
-            } else {
-                evaluate(pos)
-            };
+            if !self.quiescence {
+                return evaluate(pos, self.piece_square_tables);
+            }
+            let score = self.quiescence(pos, alpha, beta);
+            // A score from a stopped quiescence search means nothing.
+            return if self.stopped { 0 } else { score };
         }
         let stored = self.probe(pos.zobrist_key);
         if let Some(score) =
@@ -420,6 +649,9 @@ impl<'t> Searcher<'t> {
             };
             // The child's window is ours flipped: its alpha is our -beta.
             let score = self.search_child(pos, &child, depth, ply, alpha, beta);
+            if self.stopped {
+                return 0; // Nothing is stored, so the table stays right.
+            }
             if score > best {
                 best = score;
                 best_move = Some(m);
@@ -475,9 +707,10 @@ impl<'t> Searcher<'t> {
     /// capture sequences explode, and that option only exists to check plain
     /// negamax against perft. Nothing here reads or writes the transposition
     /// table, and repetitions are not checked (every move here is a capture
-    /// or a promotion, which can't repeat a position).
+    /// or a promotion, which can't repeat a position). Once the search is
+    /// stopped, it returns 0, as [`Searcher::negamax`] does.
     fn quiescence(&mut self, pos: &Position, mut alpha: Score, beta: Score) -> Score {
-        let stand_pat = evaluate(pos);
+        let stand_pat = evaluate(pos, self.piece_square_tables);
         if stand_pat >= beta {
             return stand_pat;
         }
@@ -489,7 +722,13 @@ impl<'t> Searcher<'t> {
                 continue;
             };
             self.nodes += 1;
+            if self.out_of_budget() {
+                return 0;
+            }
             let score = -self.quiescence(&child, -beta, -alpha);
+            if self.stopped {
+                return 0;
+            }
             if score >= beta {
                 return score;
             }
@@ -565,6 +804,9 @@ impl<'t> Searcher<'t> {
 
     /// Stores `entry` in the transposition table, if there is one.
     fn store(&mut self, entry: Entry) {
+        // A stopped search's results are unfinished: storing one would
+        // leave a wrong score for later searches (D37).
+        debug_assert!(!self.stopped, "a stopped search must not store");
         if let Some(table) = self.table.as_mut() {
             table.store(entry);
         }
@@ -608,23 +850,32 @@ mod tests {
             &Position::from_fen(fen).unwrap(),
             &[],
             depth,
-            &EngineConfig::default(),
+            &material_only(),
             Some(&mut small_table()),
             &mut fastrand::Rng::with_seed(1),
         )
     }
 
+    /// The default settings with the piece-square tables off: the
+    /// evaluation the pins before S3 were made with (material only).
+    fn material_only() -> EngineConfig {
+        EngineConfig {
+            piece_square_tables: false,
+            ..EngineConfig::default()
+        }
+    }
+
     fn without_alpha_beta() -> EngineConfig {
         EngineConfig {
             alpha_beta: false,
-            ..EngineConfig::default()
+            ..material_only()
         }
     }
 
     fn without_quiescence() -> EngineConfig {
         EngineConfig {
             quiescence: false,
-            ..EngineConfig::default()
+            ..material_only()
         }
     }
 
@@ -641,7 +892,7 @@ mod tests {
             if with_table {
                 searcher.table = Some(&mut table);
             }
-            let root = searcher.iterative_deepening(&pos, depth, &mut |_| {});
+            let root = searcher.deepen(&pos, depth, &mut |_| {});
             let found: Vec<String> = root.lines.iter().map(|l| l[0].to_uci()).collect();
             assert_eq!(
                 (found, root.score, searcher.nodes),
@@ -723,7 +974,7 @@ mod tests {
             let pos = Position::from_fen(fen).unwrap();
             for depth in 1..=3 {
                 let mut plain = Searcher::new(&without_alpha_beta(), &[]);
-                let mut pruned = Searcher::new(&EngineConfig::default(), &[]);
+                let mut pruned = Searcher::new(&material_only(), &[]);
                 assert_eq!(
                     plain.best_moves(&pos, depth),
                     pruned.best_moves(&pos, depth),
@@ -849,6 +1100,30 @@ mod tests {
     }
 
     #[test]
+    fn node_counts_and_results_with_piece_square_tables_are_pinned() {
+        // The default settings since S3.1: the tables on, with quiescence
+        // search and a table. The start position no longer has 20 equal moves.
+        let cases: [(&str, u8, &[&str], Score, u64); 3] = [
+            (crate::position::DEFAULT_FEN, 4, &["b1c3", "g1f3"], 0, 4551),
+            (
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+                3,
+                &["e2a6"],
+                50,
+                14_937,
+            ),
+            (
+                "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+                4,
+                &["b4f4"],
+                70,
+                2_228,
+            ),
+        ];
+        check_pins(&EngineConfig::default(), true, &cases);
+    }
+
+    #[test]
     fn node_counts_and_results_with_quiescence_are_pinned() {
         // The same positions with quiescence search (the default since
         // S2.2), without a table.
@@ -898,7 +1173,7 @@ mod tests {
                 8_002,
             ),
         ];
-        check_pins(&EngineConfig::default(), false, &cases);
+        check_pins(&material_only(), false, &cases);
     }
 
     #[test]
@@ -949,7 +1224,7 @@ mod tests {
                 8_002,
             ),
         ];
-        check_pins(&EngineConfig::default(), true, &cases);
+        check_pins(&material_only(), true, &cases);
     }
 
     #[test]
@@ -962,7 +1237,7 @@ mod tests {
         let mut rng = fastrand::Rng::with_seed(1);
         let blind = search(&pos, &[], 1, &without_quiescence(), None, &mut rng);
         assert_eq!(blind.best_move.unwrap().to_uci(), "d1d5");
-        let seeing = search(&pos, &[], 1, &EngineConfig::default(), None, &mut rng);
+        let seeing = search(&pos, &[], 1, &material_only(), None, &mut rng);
         assert_ne!(seeing.best_move.unwrap().to_uci(), "d1d5");
         assert!(seeing.score < blind.score);
         // The same for a defended knight: Rxe5 drops the rook to dxe5.
@@ -970,7 +1245,7 @@ mod tests {
         let pos = Position::from_fen(fen).unwrap();
         let blind = search(&pos, &[], 1, &without_quiescence(), None, &mut rng);
         assert_eq!(blind.best_move.unwrap().to_uci(), "e1e5");
-        let seeing = search(&pos, &[], 1, &EngineConfig::default(), None, &mut rng);
+        let seeing = search(&pos, &[], 1, &material_only(), None, &mut rng);
         assert_ne!(seeing.best_move.unwrap().to_uci(), "e1e5");
     }
 
@@ -984,7 +1259,7 @@ mod tests {
         // With it, the captures after the moves are visited too.
         let pos = Position::from_fen("4k3/8/4p3/3p4/8/8/8/3QK3 w - - 0 1").unwrap();
         let mut off = Searcher::new(&without_quiescence(), &[]);
-        let mut on = Searcher::new(&EngineConfig::default(), &[]);
+        let mut on = Searcher::new(&material_only(), &[]);
         off.best_moves(&pos, 1);
         on.best_moves(&pos, 1);
         assert!(on.nodes > off.nodes);
@@ -1015,17 +1290,17 @@ mod tests {
         for fen in MIXED_POSITIONS {
             let pos = Position::from_fen(fen).unwrap();
             for depth in 1..=4 {
-                let mut direct = Searcher::new(&EngineConfig::default(), &[]);
+                let mut direct = Searcher::new(&material_only(), &[]);
                 let (score, moves) = direct.best_moves(&pos, depth);
-                let mut deepening = Searcher::new(&EngineConfig::default(), &[]);
-                let root = deepening.iterative_deepening(&pos, depth, &mut |_| {});
+                let mut deepening = Searcher::new(&material_only(), &[]);
+                let root = deepening.deepen(&pos, depth, &mut |_| {});
                 let deepened: Vec<Move> = root.lines.iter().map(|l| l[0]).collect();
                 assert_eq!((root.score, &deepened), (score, &moves), "{fen} at {depth}");
                 for seed in 1..=5 {
                     let mut rng = fastrand::Rng::with_seed(seed);
                     let expected = (!moves.is_empty()).then(|| moves[rng.usize(..moves.len())]);
                     let mut rng = fastrand::Rng::with_seed(seed);
-                    let config = EngineConfig::default();
+                    let config = material_only();
                     let found = search(&pos, &[], depth, &config, None, &mut rng);
                     assert_eq!(
                         (found.best_move, found.score),
@@ -1043,18 +1318,18 @@ mod tests {
         // deeper search, or from another path when repetitions matter), but
         // on these positions and depths it doesn't, with or without
         // alpha-beta: the same score and the same equally best moves.
-        for config in [EngineConfig::default(), without_alpha_beta()] {
+        for config in [material_only(), without_alpha_beta()] {
             for fen in MIXED_POSITIONS {
                 let pos = Position::from_fen(fen).unwrap();
                 // Plain negamax at depth 4 would take too long for a test.
                 let max_depth = if config.alpha_beta { 4 } else { 3 };
                 for depth in 1..=max_depth {
                     let mut plain = Searcher::new(&config, &[]);
-                    let expected = plain.iterative_deepening(&pos, depth, &mut |_| {});
+                    let expected = plain.deepen(&pos, depth, &mut |_| {});
                     let mut table = small_table();
                     let mut with_table = Searcher::new(&config, &[]);
                     with_table.table = Some(&mut table);
-                    let found = with_table.iterative_deepening(&pos, depth, &mut |_| {});
+                    let found = with_table.deepen(&pos, depth, &mut |_| {});
                     let first_moves = |root: &RootSearchResult| -> Vec<Move> {
                         root.lines.iter().map(|l| l[0]).collect()
                     };
@@ -1090,7 +1365,7 @@ mod tests {
             bound: Bound::Exact,
         });
         let mut rng = fastrand::Rng::with_seed(1);
-        let config = EngineConfig::default();
+        let config = material_only();
         let found = search(&pos, &[], 3, &config, Some(&mut table), &mut rng);
         let mut rng = fastrand::Rng::with_seed(1);
         let expected = search(&pos, &[], 3, &config, None, &mut rng);
@@ -1111,7 +1386,7 @@ mod tests {
                 &pos,
                 &[],
                 4,
-                &EngineConfig::default(),
+                &material_only(),
                 Some(&mut table),
                 &mut rng,
                 |info| reports.push((info.depth, info.score, info.nodes, info.pv.to_vec())),
@@ -1144,7 +1419,7 @@ mod tests {
         let mut rng = fastrand::Rng::with_seed(1);
         let pos = Position::from_fen("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1").unwrap();
         let mut last = Vec::new();
-        let config = EngineConfig::default();
+        let config = material_only();
         search_with_info(
             &pos,
             &[],
@@ -1185,7 +1460,7 @@ mod tests {
             pos = pos.make_move(m);
         }
         let mut rng = fastrand::Rng::with_seed(1);
-        let config = EngineConfig::default();
+        let config = material_only();
         search(
             &pos,
             &history,
@@ -1230,5 +1505,275 @@ mod tests {
         let result = search_fen("6k1/5ppp/8/8/8/8/8/R5K1 w - - 99 80", 2);
         assert_eq!(result.best_move.unwrap().to_uci(), "a1a8");
         assert_eq!(mate_in(result.score), Some(1));
+    }
+
+    /// Positions with plenty of moves, for the tests that stop a search.
+    const BUSY_POSITIONS: [&str; 4] = [
+        crate::position::DEFAULT_FEN,
+        "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+        "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+        "r1bq1r1k/b1p1npp1/p2p3p/1p6/3PP3/1B2NN2/PP3PPP/R2Q1RK1 w - - 1 16",
+    ];
+
+    /// A search to [`MAX_DEPTH`] that stops after `max_nodes` nodes.
+    fn node_limit(max_nodes: u64) -> Limits {
+        Limits {
+            max_nodes: Some(max_nodes),
+            ..Limits::depth(MAX_DEPTH)
+        }
+    }
+
+    /// One `on_depth_completed` call: depth, score and line.
+    type Report = (u8, Score, Vec<Move>);
+
+    /// [`search_limited`] on `pos` from the seed `seed`, without a flag,
+    /// with the reports it made and the next number `rng` would give.
+    fn limited(
+        pos: &Position,
+        limits: Limits,
+        table: Option<&mut TranspositionTable>,
+        seed: u64,
+    ) -> (SearchResult, Vec<Report>, u64) {
+        let mut rng = fastrand::Rng::with_seed(seed);
+        let mut reports = Vec::new();
+        let result = search_limited(
+            pos,
+            &[],
+            limits,
+            &EngineConfig::default(),
+            table,
+            &mut rng,
+            &NEVER_INTERRUPTED,
+            |info| reports.push((info.depth, info.score, info.pv.to_vec())),
+        );
+        (result, reports, rng.u64(..))
+    }
+
+    /// [`limited`] for a search to `depth` with no other limit.
+    fn full(
+        pos: &Position,
+        depth: u8,
+        table: Option<&mut TranspositionTable>,
+        seed: u64,
+    ) -> (SearchResult, Vec<Report>, u64) {
+        limited(pos, Limits::depth(depth), table, seed)
+    }
+
+    #[test]
+    fn the_node_limit_is_exact() {
+        for fen in BUSY_POSITIONS {
+            let pos = Position::from_fen(fen).unwrap();
+            for max_nodes in [1, 2, 100, 2_047, 2_048, 2_049, 4_096, 10_000, 54_321] {
+                let (result, _, _) = limited(&pos, node_limit(max_nodes), None, 1);
+                assert_eq!(result.nodes, max_nodes, "{fen}");
+                let mut table = small_table();
+                let (result, _, _) = limited(&pos, node_limit(max_nodes), Some(&mut table), 1);
+                assert_eq!(result.nodes, max_nodes, "{fen}, with a table");
+            }
+        }
+    }
+
+    #[test]
+    fn a_stop_inside_quiescence_returns_at_once_and_stores_nothing() {
+        // White has captures here, so quiescence search has nodes to count.
+        let pos = Position::from_fen(BUSY_POSITIONS[1]).unwrap();
+        let config = EngineConfig::default();
+        let limits = node_limit(1);
+        // In quiescence itself: its first capture is the first node.
+        let mut searcher = Searcher::new(&config, &[]);
+        searcher.set_limits(&limits, &NEVER_INTERRUPTED);
+        assert_eq!(searcher.quiescence(&pos, -INFINITY, INFINITY), 0);
+        assert!(searcher.stopped && searcher.nodes == 1);
+        // At depth 0 negamax counts the position, then quiescence the
+        // first capture, and the stop comes back through negamax.
+        let mut searcher = Searcher::new(&config, &[]);
+        searcher.set_limits(&node_limit(2), &NEVER_INTERRUPTED);
+        searcher.pv.resize_with(1, Vec::new);
+        assert_eq!(searcher.negamax(&pos, 0, 0, -INFINITY, INFINITY), 0);
+        assert!(searcher.stopped && searcher.nodes == 2);
+        // At depth 1: the position, its first child at depth 0, then that
+        // child's first capture. Neither the position nor any child is
+        // stored, though the search had begun both.
+        let mut table = small_table();
+        let mut searcher = Searcher::new(&config, &[]);
+        searcher.table = Some(&mut table);
+        searcher.set_limits(&node_limit(3), &NEVER_INTERRUPTED);
+        searcher.pv.resize_with(2, Vec::new);
+        assert_eq!(searcher.negamax(&pos, 1, 0, -INFINITY, INFINITY), 0);
+        assert!(searcher.stopped && searcher.nodes == 3);
+        assert!(table.probe(pos.zobrist_key).is_none());
+        for m in legal_moves(&pos) {
+            assert!(table.probe(pos.make_move(m).zobrist_key).is_none());
+        }
+    }
+
+    /// Checks that `stopped`, a search that stopped after completing some
+    /// depth, answers as `full`, a search straight to that depth: the same
+    /// move, score and random draws, the same reports for the shallower
+    /// depths, and the same last report, preceded by one with that depth's
+    /// first line when the move picked isn't on it.
+    fn check_same_answer(
+        stopped: &(SearchResult, Vec<Report>, u64),
+        full: &(SearchResult, Vec<Report>, u64),
+        what: &str,
+    ) {
+        let (result, reports, next_random) = stopped;
+        let (expected, expected_reports, expected_random) = full;
+        assert_eq!(
+            (result.best_move, result.score, result.depth, next_random),
+            (
+                expected.best_move,
+                expected.score,
+                expected.depth,
+                expected_random
+            ),
+            "{what}"
+        );
+        let shallower = expected_reports.len().saturating_sub(1);
+        assert_eq!(
+            reports[..shallower],
+            expected_reports[..shallower],
+            "{what}"
+        );
+        assert_eq!(reports.last(), expected_reports.last(), "{what}");
+        match reports.len() - expected_reports.len() {
+            0 => {}
+            1 => {
+                let first_line = &reports[reports.len() - 2];
+                assert_eq!(first_line.0, result.depth, "{what}");
+                assert_ne!(first_line.2, reports.last().unwrap().2, "{what}");
+            }
+            _ => panic!("{what}: too many reports"),
+        }
+    }
+
+    #[test]
+    fn a_stopped_search_answers_as_a_full_search_to_its_last_depth() {
+        for fen in MIXED_POSITIONS {
+            let pos = Position::from_fen(fen).unwrap();
+            for max_nodes in [30, 500, 3_000, 20_000] {
+                for seed in 1..=3 {
+                    let what = format!("{fen}, {max_nodes} nodes, seed {seed}");
+                    let stopped =
+                        limited(&pos, node_limit(max_nodes), Some(&mut small_table()), seed);
+                    let depth = stopped.0.depth;
+                    if depth == 0 {
+                        continue; // See `stopping_inside_depth_1_still_plays_a_move`.
+                    }
+                    let full = full(&pos, depth, Some(&mut small_table()), seed);
+                    check_same_answer(&stopped, &full, &what);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_stopped_search_answers_as_a_full_search_after_a_thrown_away_depth() {
+        // Both tables first get the same stopped search, so each holds
+        // results from a depth that was thrown away, as on the next move of
+        // a game. Then one search stops and the other goes straight to the
+        // depth the first one completed.
+        for fen in BUSY_POSITIONS {
+            let pos = Position::from_fen(fen).unwrap();
+            for (first, second) in [(2_000, 8_000), (12_000, 9_000), (20_000, 60_000)] {
+                let what = format!("{fen}, {first} then {second} nodes");
+                let mut a = small_table();
+                let mut b = small_table();
+                limited(&pos, node_limit(first), Some(&mut a), 1);
+                limited(&pos, node_limit(first), Some(&mut b), 1);
+                let stopped = limited(&pos, node_limit(second), Some(&mut a), 2);
+                let depth = stopped.0.depth;
+                assert!(depth > 0, "{what}");
+                let full = full(&pos, depth, Some(&mut b), 2);
+                check_same_answer(&stopped, &full, &what);
+            }
+        }
+    }
+
+    #[test]
+    fn stopping_inside_depth_1_still_plays_a_move() {
+        for fen in BUSY_POSITIONS {
+            let pos = Position::from_fen(fen).unwrap();
+            // Without a table: the first move in search order, with no
+            // report and no random draw.
+            let (result, reports, next_random) = limited(&pos, node_limit(1), None, 7);
+            let mut moves = legal_moves(&pos);
+            order_moves(&pos, &mut moves, None);
+            assert_eq!(
+                (result.best_move, result.score, result.depth),
+                (Some(moves[0]), 0, 0)
+            );
+            assert!(reports.is_empty());
+            assert_eq!(next_random, fastrand::Rng::with_seed(7).u64(..));
+            // With the table's move for this position: that move.
+            let last = *moves.last().unwrap();
+            let mut table = small_table();
+            table.store(Entry {
+                key: pos.zobrist_key,
+                best_move: Some(last),
+                score: 0,
+                depth: 1,
+                bound: Bound::Exact,
+            });
+            let (result, _, _) = limited(&pos, node_limit(1), Some(&mut table), 7);
+            assert_eq!(result.best_move, Some(last), "{fen}");
+        }
+    }
+
+    #[test]
+    fn the_flag_and_the_deadline_stop_at_the_next_check() {
+        let pos = Position::from_fen(crate::position::DEFAULT_FEN).unwrap();
+        let set = AtomicBool::new(true);
+        let mut rng = fastrand::Rng::with_seed(1);
+        let config = EngineConfig::default();
+        let result = search_limited(
+            &pos,
+            &[],
+            Limits::depth(MAX_DEPTH),
+            &config,
+            None,
+            &mut rng,
+            &set,
+            |_| {},
+        );
+        assert_eq!(result.nodes, CHECK_INTERVAL);
+        assert!(legal_moves(&pos).contains(&result.best_move.unwrap()));
+        let passed = Limits {
+            deadline: Some(Instant::now()),
+            ..Limits::depth(MAX_DEPTH)
+        };
+        let (result, _, _) = limited(&pos, passed, None, 1);
+        assert_eq!(result.nodes, CHECK_INTERVAL);
+        assert!(legal_moves(&pos).contains(&result.best_move.unwrap()));
+    }
+
+    #[test]
+    fn checkmate_and_stalemate_stop_with_no_move_whatever_the_limit() {
+        for fen in [
+            "7k/6Q1/6K1/8/8/8/8/8 b - - 0 1",
+            "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1",
+        ] {
+            let pos = Position::from_fen(fen).unwrap();
+            let (result, reports, _) = limited(&pos, node_limit(1), None, 1);
+            assert_eq!((result.best_move, result.nodes, result.depth), (None, 0, 0));
+            assert!(reports.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_passed_soft_deadline_answers_with_the_depth_just_finished() {
+        // The soft limit is checked only between depths, so depth 1 always
+        // finishes, and nothing deeper starts.
+        for fen in BUSY_POSITIONS {
+            let pos = Position::from_fen(fen).unwrap();
+            let soft = Limits {
+                soft_deadline: Some(Instant::now()),
+                ..Limits::depth(MAX_DEPTH)
+            };
+            let (result, reports, next_random) = limited(&pos, soft, None, 4);
+            let full = full(&pos, 1, None, 4);
+            check_same_answer(&(result, reports, next_random), &full, fen);
+            assert_eq!(result.depth, 1, "{fen}");
+        }
     }
 }

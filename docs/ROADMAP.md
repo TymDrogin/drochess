@@ -5,15 +5,19 @@ search, no UCI) to "plays complete legal games in the console and in a GUI",
 and then makes it stronger. The design choices behind it are in
 [DECISIONS.md](DECISIONS.md); the `Dn` references point there.
 
-**Status (2026-12-16):** M0–M7 are done, so the engine counts as done (D1).
+**Status (2026-12-17):** M0–M7 are done, so the engine counts as done (D1).
 Lichess (M8) is postponed (D3). The work now is
 [improving the engine](#improving-the-engine-next):
 [M9: Performance](#m9-performance--release-v050) is done (release
 **v0.5.0**), and the [search milestones](#search-milestones-s1-s2-) have
 begun: [S1](#s1-iterative-deepening-and-a-transposition-table--release-v060)
 and [S2](#s2-quiescence-search-and-mvv-lva--release-v070) are done
-(releases **v0.6.0** and **v0.7.0**); [S3](#later-search-milestones)
-(piece-square tables) is next.
+(releases **v0.6.0** and **v0.7.0**), and so are
+[S3](#s3-piece-square-tables) (piece-square tables) and
+[S4](#s4-uci-and-time-management--release-v071-with-s3) (UCI and time
+management), released together as **v0.7.1**.
+[T1](#t1-tests-and-tooling--release-v072) (tests and tooling, **v0.7.2**)
+is next.
 
 ## How we work
 
@@ -436,16 +440,113 @@ to 560 M nodes and was dropped; and the first MVV-LVA version used a
 fixed-size buffer that could not hold a long pseudo-legal list, which a
 test now pins. Measurements in `docs/PROGRESS.md`.
 
+#### S3: Piece-square tables
+
+Planned with the author on 2026-12-17 (D36). The evaluation counts only
+material, so the engine can't tell a knight in the centre from one in the
+corner, and shuffles pieces aimlessly in quiet positions. Piece-square
+tables give each piece a bonus or penalty for the square it stands on.
+
+1. **Piece-square tables** (Sonnet; D36). The Simplified Evaluation
+   Function's tables (Tomasz Michniewski), with a middlegame and an endgame
+   king table switched by that source's rule. Black reads them mirrored.
+   Computed from scratch in `evaluate`. Option `PieceSquareTables` (check,
+   on by default, like `Quiescence`; off scores material only, as today).
+   - Tests: flipping the board (colours swapped, mirrored top to bottom)
+     doesn't change the evaluation, on many positions; a few hand-checked
+     positions (a knight on e4 beats one on a1, the king's table switches
+     in the endgame).
+   - Measured by `bench` time and a 200-game match against `v0.7.0`.
+     `bench` node counts change, since the moves change.
+   **Done 2026-12-17:** `bench` at depth 6 went from
+   73.7 M positions and about 6.3 s to 130.5 M and about 12.5 s (about
+   0.255 s a position, so depth 6 stays). With the option off, `bench` still
+   gives 73,652,489. The match against `v0.7.0`: 194 wins, 4 losses, 2 draws
+   (97.5 %), +636 ± 198 Elo; at that score the Elo figure is very imprecise.
+2. **Release:** postponed (2026-12-17). S3 is released together with S4 as
+   **v0.7.1**, so the engine's next release also handles the clock.
+3. *Optional, decided after step 1:* **tapered evaluation**: a middlegame
+   and an endgame table for every piece (for example PeSTO's), blended by
+   how much material is left, with its own option.
+
+#### S4: UCI and time management → release **v0.7.1** (with S3)
+
+Planned with the author on 2026-12-17 (D37). Today `go` reads only `depth`,
+the search runs on the thread that reads commands, and it can't stop early:
+`stop` and `isready` wait until it finishes, and `go infinite`, `movetime`
+and the clock are ignored. GUIs such as En Croissant then seem to freeze.
+Threads are new to the engine, so S4 comes in small steps, each explained
+to the author before anything is pushed:
+
+1. **A search that can stop early** (Opus; D37), still on one thread. Every
+   2,048 nodes the search checks whether to stop; an interrupted depth is
+   thrown away and the last completed depth answers. Brings `go movetime`
+   and `go nodes`.
+   **Done 2026-12-17:** `go nodes` stops at exactly N nodes and `go
+   movetime` at its deadline; without limits `bench` 6 still gives
+   130,517,579 nodes, and the check costs no measurable speed.
+2. **The search on its own thread** (Opus; D37). The main thread keeps
+   reading commands: `stop` interrupts, `isready` answers at once, `quit`
+   stops cleanly, `go infinite` searches until `stop`.
+   **Done 2026-12-17:** the table and the random number generator move to
+   the search thread and come back when it ends; during `go infinite`, any
+   other command stops it first (D37). `bench` 6 still gives 130,517,579
+   nodes.
+3. **Time management:** `wtime`, `btime`, `winc`, `binc` and `movestogo`
+   become a time budget for each move, with a soft limit (don't start a
+   new depth) and a hard limit (stop now). Model decided when it starts.
+   **Done 2026-12-17:** with 10 s each the engine answers after about
+   0.5 s (depth 7 after 1. e4 e5); the `Move Overhead` option (50 ms)
+   guards against lag. A later idea: don't start a depth that won't finish
+   before the hard limit.
+4. **Release v0.7.1** with S3 and S4 (Sonnet). Its match is played at
+   equal time on the clock, not at equal depth.
+   **Done 2026-12-17:** against `v0.7.0` at 10 s + 0.1 s: 198 wins, 1
+   loss, 1 draw in 200 games (99.25 %), too lopsided for a precise Elo
+   figure. `v0.7.0` can't read the clock and always searches 6 half-moves.
+
+**Released v0.7.1 on 2026-12-17.** S3 and S4 are done. The piece-square
+tables gave the biggest strength jump so far, but almost doubled `bench`
+(fewer tied scores, so fewer cut-offs). S4 made the engine a proper UCI
+engine: it stops on command, thinks on its own thread and plays on the
+clock, so GUIs such as En Croissant no longer seem to freeze. What S4
+taught us: small, explained steps work well for thread code; every step
+kept `bench` at exactly 130,517,579 nodes. Measurements in
+`docs/PROGRESS.md`.
+
+Versions are bumped in smaller steps from here (decided 2026-12-17, D27):
+the S3 and S4 release is **v0.7.1**, not v0.8.0.
+
+#### T1: Tests and tooling → release **v0.7.2**
+
+Planned with the author on 2026-12-17, to start after S4. Each step is
+small; where it fits, a step's docs ride in its own pull request.
+
+1. **Slow tests in CI:** the `#[ignore]` tests (deep perft and the `bench`
+   node counts) run in a release build on every pull request, so they no
+   longer depend on someone remembering them.
+2. **Rust 2024 edition and a pinned toolchain:** `edition = "2024"` and a
+   `rust-toolchain.toml` with the current stable Rust, so CI, cloud
+   sessions and the author's PC build with the same compiler.
+3. **SPRT matches:** `scripts/match.py` plays until the result is
+   statistically clear (fastchess's SPRT) instead of a fixed 200 games:
+   big changes settle in few games, small ones get as many as they need.
+4. **Steady speed numbers:** `scripts/measure.py` timings run on the
+   author's PC, which is steadier than the cloud machines (±7–12 %), once
+   cloud sessions can reach it through Remote Control.
+5. **Release v0.7.2.**
+
+After T1, as its own step: **killers and history** (better order for
+quiet moves, so the search cuts more branches again), the first change
+judged by an SPRT match at equal time.
+
 #### Later search milestones
 
 The remaining search and evaluation features (D18), with piece-square
-tables next as S3, the clock as S4 and analysis as S5 (decided 2026-12-16):
+tables as S3 and the clock as S4 (both above), and analysis as S5
+(decided 2026-12-16):
 
-1. Piece-square-table evaluation (D19).
-2. Iterative deepening with time management (`wtime`, `btime`, `winc`,
-   `binc`, `movestogo`, `movetime`); the search on its own thread so `stop`
-   and `isready` answer while it thinks. This also brings `go infinite`.
-3. **S5: Analysis** (added 2026-12-16). What GUIs with an analysis view
+1. **S5: Analysis** (added 2026-12-16). What GUIs with an analysis view
    (En Croissant, Nibbler, Arena) use, on top of S4's `go infinite` and
    `stop`:
    - the `MultiPV` option: the best N moves, each with its exact score and
@@ -471,7 +572,7 @@ tables next as S3, the clock as S4 and analysis as S5 (decided 2026-12-16):
   Intel from 2013 and AMD from 2015), next to the one that runs on any CPU
   from about 2008 (D33).
   It would raise the inline-copy limit and allow PEXT in every such build.
-- Tapered (PeSTO-style) evaluation as an `EvalKind` option.
+- Tapered (PeSTO-style) evaluation (S3 step 3, optional).
 - Move to Rust edition 2024 (D25).
 - Further search features: killer moves, history heuristic, null-move
   pruning, late-move reductions; checks in quiescence search, and delta

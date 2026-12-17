@@ -29,6 +29,11 @@ the code looks like. Notes on each row follow the tables.
 | S2.1: MVV-LVA | 2026-12-16 | 10.8 M (16,500,601 nodes, depth 6) | not run | not measured | 546 KB (453 KB stripped) | 18.6 MB |
 | S2.2: quiescence search | 2026-12-16 | 11.1 M (73,652,489 nodes, depth 6) | 48 M | +217 ± 51 vs S2.1 | 541 KB (449 KB stripped) | 18.6 MB |
 | S2: quiescence search, `v0.7.0` | 2026-12-16 | 11.5 M (73,652,489 nodes, depth 6) | 48 M | +241 ± 49 vs `v0.6.0` | 541 KB (449 KB stripped) | 18.7 MB |
+| S3.1: piece-square tables | 2026-12-17 | 10.4 M (130,517,579 nodes, depth 6) | not run | +636 ± 198 vs `v0.7.0` (194 W, 4 L, 2 D) | 544 KB (452 KB stripped) | 18.7 MB |
+| S4.1: interruptible search | 2026-12-17 | 6.8 M (130,517,579 nodes, depth 6) | not run | 0 (same search without limits) | 548 KB (456 KB stripped) | 18.6 MB |
+| S4.2: search thread | 2026-12-17 | 6.4 M (130,517,579 nodes, depth 6) | not run | 0 (same search) | 572 KB (471 KB stripped) | 18.6 MB |
+| S4.3: time management | 2026-12-17 | 7.0 M (130,517,579 nodes, depth 6) | not run | not measured (played at the release, v0.7.1) | 576 KB (474 KB stripped) | 18.7 MB |
+| S3 + S4: piece-square tables, UCI and time management, `v0.7.1` | 2026-12-17 | 8.6 M (130,517,579 nodes, depth 6) | not run | won 198, lost 1, drew 1 of 200 vs `v0.7.0` at 10+0.1 (too lopsided for an Elo figure) | 576 KB (474 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -54,6 +59,11 @@ the code looks like. Notes on each row follow the tables.
 | S2.1: MVV-LVA | 0 | 2,991 | 2,719 | 141 | 202 (+8 ignored) | 0 | 15 | 5 | 7 | 6.7 s |
 | S2.2: quiescence search | 0 | 2,872 | 3,137 | 135 | 210 (+9 ignored) | 0 | 15 | 5 | 7 | 8.5 s |
 | S2: quiescence search, `v0.7.0` | 5 | 2,872 | 3,145 | 136 | 211 (+9 ignored) | 0 | 15 | 5 | 7 | 7.3 s |
+| S3.1: piece-square tables | 1 | 2,985 | 3,337 | 147 | 219 (+9 ignored) | 0 | 15 | 5 | 7 | 7.5 s |
+| S4.1: interruptible search | 1 | 3,123 | 3,696 | 160 | 234 (+10 ignored) | 0 | 15 | 5 | 7 | 9.9 s |
+| S4.2: search thread | 1 | 3,255 | 3,827 | 166 | 242 (+10 ignored) | 0 | 15 | 5 | 7 | 9.5 s |
+| S4.3: time management | 1 | 3,335 | 3,954 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 9.3 s |
+| S3 + S4: piece-square tables, UCI and time management, `v0.7.1` | 7 | 3,335 | 3,954 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 11.7 s |
 
 ### Notes
 
@@ -420,6 +430,73 @@ the code looks like. Notes on each row follow the tables.
   release PR. What S2 did, from the rows above: MVV-LVA cut `bench` from
   96 M to 16.5 M positions with the same moves; quiescence search raised it
   to 73.7 M; the captures-only generator is 35 % faster than filtering.
+
+- **S3.1: piece-square tables (D36):** the Simplified Evaluation Function's
+  tables, computed from scratch in `evaluate`; option `PieceSquareTables`
+  (on by default). Next to `v0.7.0` on the same machine, averages of 10 runs:
+  `bench` (depth 6, `Hash` 16) goes from 73,652,489 nodes at 11.8 M/s
+  (±2.0 %), about 6.3 s, to 130,517,579 nodes at 10.4 M/s (±4.3 %), about
+  12.5 s: the time is about doubled (×2.00), 1.8 times the nodes at 11 % less
+  speed. The nodes go up because the evaluation now tells moves apart, so the
+  search finds fewer cut-offs and quiescence visits more captures; the speed
+  drops because each evaluation walks every piece. About 0.255 s per
+  position, under the 0.5 s per move that would make depth 6 too slow, so
+  depth 6 stays. With the option off, `bench` 6 still gives exactly
+  73,652,489 nodes (the material-only pins keep running with it off).
+  Perft is not run: move generation is unchanged. Strength against
+  `v0.7.0`: **+636 ± 198 Elo** (200 games at 10 s + 0.1 s,
+  `noob_3moves_500.epd`, played by the coordinator on `dev` at 79bfa86: 194
+  wins, 4 losses, 2 draws, 97.5 %, no time losses). At a score this lopsided
+  the Elo figure is very imprecise; the score is the reliable part. The
+  tables were typed from memory, since the sandbox could not reach the wiki
+  page; the coordinator then checked all seven against the Simplified
+  Evaluation Function and they match.
+- **S4.1: interruptible search (D37):** the search can stop early, still on
+  one thread: `go nodes N` and `go movetime MS`, and a shared flag that S4
+  step 2's `stop` will set. Every 2,048 nodes (or exactly at the node
+  limit) it checks its limits; an interrupted depth is thrown away and the
+  last completed one answers. Without limits nothing changes: `bench` 6
+  still gives exactly 130,517,579 nodes. Next to `dev` (S3.1) on the same
+  machine, averages of 10 runs: 6.88 M/s (±6.1 %) → 6.80 M/s (±7.3 %),
+  −1.3 %, well inside the run-to-run spread, so the check costs nothing
+  measurable. This machine was slower than at S3.1 (10.4 M/s then), which is
+  why the column dropped. No match: the moves are the same as S3.1's at
+  depth 6. Perft is not run: move generation is unchanged. The release build
+  time (9.9 s) varies with the machine's load.
+- **S4.2: search thread (D37):** `go` runs the search on its own thread,
+  which gets copies of the position, history and settings and borrows the
+  transposition table and the random number generator until it ends.
+  `isready` answers at once, `stop` and `quit` stop the search and wait for
+  its `bestmove`, `go infinite` searches until `stop`, and every other
+  command waits for the search (after `go infinite`, stops it first).
+  `bench` doesn't use the thread and its search is unchanged: 130,517,579
+  nodes. Next to `dev` (S4.1) on the same machine, averages of 10 runs:
+  6.59 M/s (±7.5 %) → 6.40 M/s (±11.9 %), −2.8 %, inside the run-to-run
+  spread; the code `bench` runs didn't change. The binary grows by 24 KB
+  (thread and lock code from the standard library). No match: the moves
+  are the same as S4.1's.
+- **S4.3: time management:** `go` reads `wtime`, `btime`, `winc`, `binc`
+  and `movestogo`. The side to move's time, less `Move Overhead` (a new
+  option, 50 ms), is shared over `movestogo` moves (30 if not given), plus
+  three quarters of the increment: the soft limit, checked after each
+  finished depth. The hard limit is three times that, at most a quarter of
+  the time left; neither goes below 1 ms. `bench` doesn't use the clock:
+  130,517,579 nodes. Next to `dev` (S4.2) on the same machine, averages of
+  10 runs: 7.15 M/s (±4.6 %) → 7.01 M/s (±5.0 %), −2.0 %, inside the spread.
+  On the real binary after 1. e4 e5: with 10 s each it answers after depth
+  7 at about 0.5 s; with 10 s + 1 s it reaches depth 7 and is cut at the
+  2.5 s hard limit; with 0.1 s it answers in 3 ms. Strength is measured at
+  the release, v0.7.1 against v0.7.0, at equal time.
+- **S3 + S4, `v0.7.1`:** the two milestones as a whole, released together.
+  Against `v0.7.0` at 10 s + 0.1 s a move: 198 wins, 1 loss, 1 draw in 200
+  games (99.25 %); fastchess's Elo estimate (+849) has no usable error bar
+  at that score. `v0.7.0` ignores the clock and always searches 6
+  half-moves, so this is the practical comparison: a real game on a real
+  clock. `bench` 6: 73,652,489 → 130,517,579 nodes, from the piece-square
+  tables (fewer tied scores, fewer cut-offs). Next to `v0.7.0` on the same
+  machine, averages of 10 runs: 9.39 M/s (±5.6 %) → 8.63 M/s (±7.2 %),
+  −8.1 %, the cost of the table lookups in the evaluation. Perft not run:
+  move generation is unchanged since `v0.7.0`.
 
 ## How each column is measured
 

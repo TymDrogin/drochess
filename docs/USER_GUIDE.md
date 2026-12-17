@@ -163,17 +163,20 @@ These are the standard commands a GUI sends. Drochess supports:
 | Command | What Drochess does |
 |---|---|
 | `uci` | Prints its name, author and options, then `uciok` |
-| `isready` | Prints `readyok` |
+| `isready` | Prints `readyok`, at once even during a search |
 | `ucinewgame` | Starts a new game: back to the starting position, and the previous game's positions are forgotten (they matter for repetitions) |
 | `position startpos [moves …]` | Sets the starting position, then plays the moves, written like `e2e4`, `e1g1` (castling) or `e7e8q` (promotion) |
 | `position fen <fen> [moves …]` | The same, from a FEN string |
 | `setoption name <name> value <value>` | Changes an option (section 6) |
-| `go [depth N]` | Searches `N` half-moves deep (6 if left out) and prints `bestmove`. Clock arguments such as `wtime` are accepted and ignored |
-| `stop` | Accepted; does nothing yet, since a search is short and can't be interrupted |
+| `go [depth N] [nodes N] [movetime MS] [infinite] [wtime MS btime MS winc MS binc MS movestogo N]` | Searches and prints `bestmove`. `depth`: `N` half-moves deep; `nodes`: stop after `N` positions; `movetime`: stop after `MS` milliseconds. Any order; with several, the first limit reached stops it. With none, depth 6; with `nodes` or `movetime` but no `depth`, as deep as the limit allows. `infinite`: search until `stop`, and print `bestmove` only then, even if the search ends sooner. The search runs on its own thread: `isready`, `stop` and `quit` are answered during it, and every other command waits for it to end (or, after `go infinite`, stops it first). The clock (`wtime`/`btime`: each side's time left; `winc`/`binc`: increments; `movestogo`: moves to the next time control) gives a time budget: the side to move's time, less `Move Overhead`, shared over `movestogo` moves (30 if not given), plus three quarters of the increment. Once that has passed, no new depth starts; at three times that, but never more than a quarter of the time left, the search stops at once. `infinite` ignores the clock |
+| `stop` | Stops the search; it prints `bestmove` from the last depth it finished. Without a search, does nothing |
 | `quit` | Exits |
 
 It searches 1 half-move deep, then 2, and so on up to `N` (iterative
-deepening), and prints one `info` line after each depth, then `bestmove`:
+deepening), and prints one `info` line after each depth, then `bestmove`.
+When `nodes` or `movetime` stops it in the middle of a depth, that depth is
+thrown away: the move and score come from the last depth it finished, and
+if it stopped before finishing depth 1 it still plays a legal move:
 
 ```text
 info depth 5 score cp 100 nodes 377137 time 29 nps 12887009 pv b7b6 f1c4 c8b7 a2a3 b7e4
@@ -298,9 +301,11 @@ engine's settings.
 | `Seed` | number, 0 to 2147483647 | 0 | When several moves are equally good, Drochess picks one at random, so games vary. A seed other than 0 makes those choices repeatable: the same seed and moves give the same game. 0 means a new random seed each run. |
 | `AlphaBeta` | true/false | true | Alpha-beta pruning in the search. Off gives the same moves and scores but visits many more positions; it is there to compare the two. |
 | `Quiescence` | true/false | true | At the end of each line it looks at, the engine plays out the captures until the position is quiet, so it doesn't count material that would be won back at once. Off scores a position as soon as the search depth is reached, even in the middle of an exchange; it is there to compare the two. |
+| `PieceSquareTables` | true/false | true | Besides counting material, the engine gives each piece a bonus or penalty for the square it stands on: knights and bishops like the centre, pawns like to advance, the king likes to stay in the corner while there are many pieces and to come out into the centre in the endgame. Off counts material only, so every move of a piece looks equal; it is there to compare the two. |
 | `Hash` | number, 0 to 1024 | 16 | The size of the transposition table in megabytes: the engine's memory of positions it has already searched, so it doesn't search them again. Bigger remembers more; 0 turns the table off (the search is then exactly as without one). Changing it empties the table. |
 | `Clear Hash` | button | – | Empties the transposition table now. `ucinewgame` (a new game in a GUI) does the same. |
 | `KeepHash` | true/false | true | Whether the table is kept from one move to the next. On, what the engine learned while thinking about one move helps with the next. Off, it is emptied before every move, so each move is thought about from scratch. |
+| `Move Overhead` | 0 to 5000 | 50 | Milliseconds kept back from the clock for each move, for the time the move takes to reach the GUI or server. Raise it if the engine loses on time online. |
 | `RandomTies` | true/false | true | What to play when several moves are equally good. On: one of them at random (see `Seed`), so games vary. Off: always the first of them in the engine's own move order, so the same position always gets the same move. |
 
 Example:
