@@ -480,6 +480,9 @@ to the author before anything is pushed:
    2,048 nodes the search checks whether to stop; an interrupted depth is
    thrown away and the last completed depth answers. Brings `go movetime`
    and `go nodes`.
+   **Done 2026-12-17:** `go nodes` stops at exactly N nodes and `go
+   movetime` at its deadline; without limits `bench` 6 still gives
+   130,517,579 nodes, and the check costs no measurable speed.
 2. **The search on its own thread** (Opus; D37). The main thread keeps
    reading commands: `stop` interrupts, `isready` answers at once, `quit`
    stops cleanly, `go infinite` searches until `stop`.

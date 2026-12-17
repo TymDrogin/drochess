@@ -163,13 +163,13 @@ These are the standard commands a GUI sends. Drochess supports:
 | Command | What Drochess does |
 |---|---|
 | `uci` | Prints its name, author and options, then `uciok` |
-| `isready` | Prints `readyok` |
+| `isready` | Prints `readyok`, at once even during a search |
 | `ucinewgame` | Starts a new game: back to the starting position, and the previous game's positions are forgotten (they matter for repetitions) |
 | `position startpos [moves …]` | Sets the starting position, then plays the moves, written like `e2e4`, `e1g1` (castling) or `e7e8q` (promotion) |
 | `position fen <fen> [moves …]` | The same, from a FEN string |
 | `setoption name <name> value <value>` | Changes an option (section 6) |
-| `go [depth N] [nodes N] [movetime MS]` | Searches and prints `bestmove`. `depth`: `N` half-moves deep; `nodes`: stop after `N` positions; `movetime`: stop after `MS` milliseconds. Any order; with several, the first limit reached stops it. With none, depth 6; with `nodes` or `movetime` but no `depth`, as deep as the limit allows. Clock arguments such as `wtime`, and `infinite`, are accepted and ignored for now |
-| `stop` | Accepted; does nothing yet, since the search runs on the same thread that reads commands (it moves to its own thread in the next step of roadmap S4) |
+| `go [depth N] [nodes N] [movetime MS]` | Searches and prints `bestmove`. `depth`: `N` half-moves deep; `nodes`: stop after `N` positions; `movetime`: stop after `MS` milliseconds. Any order; with several, the first limit reached stops it. With none, depth 6; with `nodes` or `movetime` but no `depth`, as deep as the limit allows. `infinite`: search until `stop`, and print `bestmove` only then, even if the search ends sooner. The search runs on its own thread: `isready`, `stop` and `quit` are answered during it, and every other command waits for it to end (or, after `go infinite`, stops it first). Clock arguments such as `wtime` are accepted and ignored for now |
+| `stop` | Stops the search; it prints `bestmove` from the last depth it finished. Without a search, does nothing |
 | `quit` | Exits |
 
 It searches 1 half-move deep, then 2, and so on up to `N` (iterative
