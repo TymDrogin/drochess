@@ -15,7 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # Installs the toolchain pinned in rust-toolchain.toml (single source of truth).
+      - run: rustup show
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --all-targets
       - run: cargo test
@@ -31,9 +32,8 @@ jobs:
       RUSTDOCFLAGS: -C target-feature=+bmi2,+popcnt
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+      # Installs the toolchain pinned in rust-toolchain.toml (single source of truth).
+      - run: rustup show
       - uses: Swatinem/rust-cache@v2
       - run: grep -qw bmi2 /proc/cpuinfo || { echo "this runner has no BMI2"; exit 1; }
       - run: cargo build --all-targets --features pext
@@ -45,9 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+      # Installs the toolchain pinned in rust-toolchain.toml (single source of truth).
+      - run: rustup show
       - uses: Swatinem/rust-cache@v2
       # Any warning fails the job, so the count stays at zero.
       - run: cargo clippy --all-targets -- -D warnings
@@ -57,9 +56,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
+      # Installs the toolchain pinned in rust-toolchain.toml (single source of truth).
+      - run: rustup show
       - run: cargo fmt --check
 
   docs:
@@ -67,7 +65,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # Installs the toolchain pinned in rust-toolchain.toml (single source of truth).
+      - run: rustup show
       - uses: Swatinem/rust-cache@v2
       # Broken links and other rustdoc warnings fail the job.
       - run: cargo doc --no-deps
