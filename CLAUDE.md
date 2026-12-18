@@ -4,7 +4,7 @@ A chess engine in Rust, being finished step by step from the author's
 hand-written `v0.1.0`.
 
 - Before planning or changing code, read [docs/ROADMAP.md](docs/ROADMAP.md) (what
-  comes next) and [docs/DECISIONS.md](docs/DECISIONS.md) (D1–D37, the agreed
+  comes next) and [docs/DECISIONS.md](docs/DECISIONS.md) (D1–D38, the agreed
   design). When work would contradict a decision, raise it with the author; a
   changed decision is recorded in DECISIONS.md with its date and reason.
 - When you finish a milestone or search feature, add a row to

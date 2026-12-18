@@ -34,6 +34,7 @@ the code looks like. Notes on each row follow the tables.
 | S4.2: search thread | 2026-12-17 | 6.4 M (130,517,579 nodes, depth 6) | not run | 0 (same search) | 572 KB (471 KB stripped) | 18.6 MB |
 | S4.3: time management | 2026-12-17 | 7.0 M (130,517,579 nodes, depth 6) | not run | not measured (played at the release, v0.7.1) | 576 KB (474 KB stripped) | 18.7 MB |
 | S3 + S4: piece-square tables, UCI and time management, `v0.7.1` | 2026-12-17 | 8.6 M (130,517,579 nodes, depth 6) | not run | won 198, lost 1, drew 1 of 200 vs `v0.7.0` at 10+0.1 (too lopsided for an Elo figure) | 576 KB (474 KB stripped) | 18.7 MB |
+| T1.2: Rust 2024 and pinned toolchain | 2026-12-18 | 10.0 M (130,517,579 nodes, depth 6) | not run | 0 (same search) | 570 KB (465 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -64,6 +65,7 @@ the code looks like. Notes on each row follow the tables.
 | S4.2: search thread | 1 | 3,255 | 3,827 | 166 | 242 (+10 ignored) | 0 | 15 | 5 | 7 | 9.5 s |
 | S4.3: time management | 1 | 3,335 | 3,954 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 9.3 s |
 | S3 + S4: piece-square tables, UCI and time management, `v0.7.1` | 7 | 3,335 | 3,954 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 11.7 s |
+| T1.2: Rust 2024 and pinned toolchain | 0 | 3,335 | 3,952 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 7.1 s |
 
 ### Notes
 
@@ -498,6 +500,17 @@ the code looks like. Notes on each row follow the tables.
   −8.1 %, the cost of the table lookups in the evaluation. Perft not run:
   move generation is unchanged since `v0.7.0`.
 
+- **T1.2: Rust 2024 and pinned toolchain:** `edition = "2024"` and Rust
+  1.100.1 (previous rows: 1.97.0). The node count is unchanged
+  (130,517,579), so the search is the same. Next to `v0.7.1` on the same
+  machine, averages of 10 runs: 9.86 M/s (±6.1 %) → 10.05 M/s (±7.0 %),
+  +1.8 %, within the noise (an earlier run of the same comparison gave
+  +3.2 %). Perft 6: 44.0 M/s → 45.4 M/s (+3.3 %, ±13 %). The old build was
+  compiled by the 1.97.0 that the container has by default, so the
+  comparison includes the compiler change. The binary is 6 KB smaller. Test
+  code lines went from 3,954 to 3,952: rustfmt's 2024 style joins a few
+  lines. Strength not measured: same search.
+
 ## How each column is measured
 
 **What a task measures** (2026-12-16, to keep sessions short):
@@ -615,4 +628,4 @@ milestone's last pull request is merged, so the PR count includes it.
 ## Machine
 
 Numbers are only comparable when measured on the same machine. The rows above:
-Linux x86_64 cloud container with 4 cores, rustc 1.97.0, the release profile from `Cargo.toml`.
+Linux x86_64 cloud container with 4 cores, rustc 1.97.0 (1.100.1 from the T1.2 row on, the version pinned in `rust-toolchain.toml`), the release profile from `Cargo.toml`.
