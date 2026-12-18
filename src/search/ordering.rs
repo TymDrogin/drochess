@@ -88,8 +88,33 @@ pub(super) fn order_moves(pos: &Position, moves: &mut [Move], first: Option<Move
 /// promotion that captures nothing has key 0 and sorts last. The sort is
 /// stable, so equal keys keep their old (generation) order.
 pub(super) fn sort_by_mvv_lva(pos: &Position, captures: &mut [Move]) {
-    if captures.len() > 1 {
+    // Each key is computed once: a comparison sort would recompute it on
+    // every comparison, and each key looks up two pieces.
+    const MAX_KEYED: usize = 64;
+    let n = captures.len();
+    if n <= 1 {
+        return;
+    }
+    if n > MAX_KEYED {
         captures.sort_by_key(|&m| std::cmp::Reverse(capture_key(pos, m)));
+        return;
+    }
+    let mut keys = [0u16; MAX_KEYED];
+    for (key, &m) in keys.iter_mut().zip(captures.iter()) {
+        *key = capture_key(pos, m);
+    }
+    // Insertion sort, highest key first. It is stable, like the sort above,
+    // and fast for the handful of captures a position usually has.
+    for i in 1..n {
+        let (key, m) = (keys[i], captures[i]);
+        let mut j = i;
+        while j > 0 && keys[j - 1] < key {
+            keys[j] = keys[j - 1];
+            captures[j] = captures[j - 1];
+            j -= 1;
+        }
+        keys[j] = key;
+        captures[j] = m;
     }
 }
 
