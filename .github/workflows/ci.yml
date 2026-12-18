@@ -28,7 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # Installs the toolchain pinned in rust-toolchain.toml (single source of truth).
+      - run: rustup show
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --release -- --ignored
 
