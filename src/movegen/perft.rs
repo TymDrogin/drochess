@@ -130,7 +130,8 @@ mod tests {
         assert!(perft_divide(&pos, 0).is_empty());
     }
 
-    // Deep runs: `cargo test --release -- --ignored`.
+    // Deep runs. CI runs them in a release build (job "Slow tests (release)");
+    // by hand: `cargo test --release -- --ignored`.
 
     #[test]
     #[ignore]
