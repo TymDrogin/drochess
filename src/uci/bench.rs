@@ -14,7 +14,7 @@
 use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
-use super::{set_up, StartingPosition};
+use super::{StartingPosition, set_up};
 use crate::config::EngineConfig;
 use crate::search::search;
 use crate::search::tt::TranspositionTable;

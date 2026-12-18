@@ -1,8 +1,8 @@
 //! Applying a move to a position (copy-make, D12), with the Zobrist hash
 //! updated step by step instead of recomputed.
 
-use super::zobrist::{Zobrist, KEYS};
-use super::{board::Board, Position};
+use super::zobrist::{KEYS, Zobrist};
+use super::{Position, board::Board};
 use crate::types::attacks::PAWN_ATTACKS;
 use crate::types::*;
 

@@ -63,11 +63,11 @@ fn capture_key(pos: &Position, m: Move) -> u16 {
 pub(super) fn order_moves(pos: &Position, moves: &mut [Move], first: Option<Move>) {
     // Stage 1: the first move. Moves before `placed` are already placed.
     let mut placed = 0;
-    if let Some(first) = first {
-        if let Some(i) = moves.iter().position(|&m| m == first) {
-            moves[..=i].rotate_right(1);
-            placed = 1;
-        }
+    if let Some(first) = first
+        && let Some(i) = moves.iter().position(|&m| m == first)
+    {
+        moves[..=i].rotate_right(1);
+        placed = 1;
     }
     // Stage 2: one stable pass moves the captures to the front: each capture
     // found rotates into place, which shifts the quiet moves before it back

@@ -2,7 +2,7 @@ use std::io;
 use std::process::ExitCode;
 
 use drochess::config::EngineConfig;
-use drochess::uci::bench::{bench, DEFAULT_BENCH_DEPTH};
+use drochess::uci::bench::{DEFAULT_BENCH_DEPTH, bench};
 use drochess::uci::{Command, Uci};
 
 /// What the command line accepts, printed after a mistake.
