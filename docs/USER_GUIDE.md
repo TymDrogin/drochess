@@ -70,7 +70,7 @@ Other useful commands:
 | Command | What it does |
 |---|---|
 | `cargo test` | Runs the tests (takes a few seconds) |
-| `cargo test -- --ignored` | Also runs the slow, deep perft tests |
+| `cargo test --release -- --ignored` | Runs the slow tests (deep perft and `bench` node counts), about a minute; CI runs them too |
 | `cargo doc --open` | Builds the API docs and opens them in a browser |
 | `cargo run --release -- bench` | Runs the speed test and exits |
 | `cargo run --release -- perft 5` | Counts moves from the start position and exits |
