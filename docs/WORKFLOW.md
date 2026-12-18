@@ -8,8 +8,11 @@ Every piece of work in the [roadmap](ROADMAP.md) goes through the same steps:
    author approves it.
 2. **Work in a worktree.** The task gets its own branch, `task/<name>`, checked
    out in its own folder.
-3. **Open a pull request into `dev`.** CI runs: build and test, clippy, and
-   formatting. All three must pass; the `protect dev and main` ruleset enforces it.
+3. **Open a pull request into `dev`.** CI runs: build and test, clippy,
+   formatting, and the slow tests in a release build (deep perft and the
+   `bench` node counts, about a minute). The `protect dev and main` ruleset
+   requires build and test, clippy and formatting; the slow tests are checked
+   too but not required until the author adds them to the ruleset.
 4. **Review and merge** on GitHub with **"Create a merge commit"** (not squash
    or rebase, which would lose the test-first history and change commit IDs).
    Then delete the branch.

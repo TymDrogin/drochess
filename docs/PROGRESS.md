@@ -516,8 +516,9 @@ the code looks like. Notes on each row follow the tables.
 **What a task measures** (2026-12-16, to keep sessions short):
 
 - `bench` speed and time, as below: always, since it is the engine's speed.
-- `perft` speed and the slow `--ignored` tests (deep perft): only when the
-  change touches move generation or the position.
+- `perft` speed: only when the change touches move generation or the
+  position. The slow `--ignored` tests (deep perft, `bench` node counts)
+  run in CI on every pull request (T1.1), so they are not run by hand.
 - A 200-game match: only when the change can make the engine play
   different moves. A change that keeps `bench`'s node count identical
   plays the same moves, so its Elo is 0 by construction.

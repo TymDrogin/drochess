@@ -21,6 +21,17 @@ jobs:
       - run: cargo build --all-targets
       - run: cargo test
 
+  # The `#[ignore]` tests: deep perft and the `bench` node counts (T1.1).
+  # They need a release build to finish in about a minute.
+  slow:
+    name: Slow tests (release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --release -- --ignored
+
   # The opt-in PEXT build (roadmap M9.2), so its code can't break unnoticed.
   # It must be compiled with BMI2 on; GitHub's x86-64 runners have it.
   # `+popcnt` repeats .cargo/config.toml, which RUSTFLAGS would replace (D33).

@@ -525,6 +525,8 @@ small; where it fits, a step's docs ride in its own pull request.
 1. **Slow tests in CI:** the `#[ignore]` tests (deep perft and the `bench`
    node counts) run in a release build on every pull request, so they no
    longer depend on someone remembering them.
+   **Done 2026-12-18:** the job "Slow tests (release)" in `ci.yml` runs all
+   10 (`cargo test --release -- --ignored`, about a minute).
 2. **Rust 2024 edition and a pinned toolchain:** `edition = "2024"` and a
    `rust-toolchain.toml` with the current stable Rust, so CI, cloud
    sessions and the author's PC build with the same compiler.
