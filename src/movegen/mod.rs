@@ -108,9 +108,10 @@ pub(crate) fn assert_captures_match_filtering(pos: &Position, depth: u8) {
 /// position to check, by [`make_move_if_legal`]. Castling is already fully checked
 /// when generated.
 pub fn legal_moves(pos: &Position) -> Vec<Move> {
+    let mut scratch = *pos;
     pseudo_legal_moves(pos)
         .iter()
-        .filter(|&m| make_move_if_legal(pos, m).is_some())
+        .filter(|&m| make_move_if_legal_into(pos, m, &mut scratch))
         .collect()
 }
 
@@ -119,12 +120,20 @@ pub fn legal_moves(pos: &Position) -> Vec<Move> {
 /// one legality test, shared by [`legal_moves`] and the search, which uses it
 /// to check a move only when it reaches it.
 pub fn make_move_if_legal(pos: &Position, m: Move) -> Option<Position> {
+    let mut after = *pos;
+    make_move_if_legal_into(pos, m, &mut after).then_some(after)
+}
+
+/// Like [`make_move_if_legal`], but writes the result into `out` (one copy
+/// of the position per move, not several). Returns whether `m` is legal;
+/// when it isn't, `out` holds the illegal position and must not be used.
+pub fn make_move_if_legal_into(pos: &Position, m: Move, out: &mut Position) -> bool {
     let us = pos.side_to_move;
-    let after = pos.make_move(m);
+    pos.make_move_into(m, out);
     // A board without a king has nothing to leave in check.
-    match after.board.get_bitboard_of(PieceType::King, us).lsb() {
-        Some(king) if is_square_attacked(&after, king, us.opposite()) => None,
-        _ => Some(after),
+    match out.board.get_bitboard_of(PieceType::King, us).lsb() {
+        Some(king) => !is_square_attacked(out, king, us.opposite()),
+        None => true,
     }
 }
 

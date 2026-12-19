@@ -61,7 +61,7 @@ use std::time::Instant;
 use crate::config::EngineConfig;
 use crate::eval::{Score, evaluate};
 use crate::movegen::{
-    MoveList, is_in_check, legal_moves, make_move_if_legal, pseudo_legal_captures,
+    MoveList, is_in_check, legal_moves, make_move_if_legal_into, pseudo_legal_captures,
     pseudo_legal_moves,
 };
 use crate::position::Position;
@@ -644,10 +644,12 @@ impl<'t> Searcher<'t> {
         order_moves(pos, &mut moves, stored.and_then(|entry| entry.best_move));
         let mut best = -INFINITY;
         let mut best_move = None;
+        // One slot for every child of this node; each move is written into it.
+        let mut child = *pos;
         for m in moves.iter() {
-            let Some(child) = make_move_if_legal(pos, m) else {
+            if !make_move_if_legal_into(pos, m, &mut child) {
                 continue;
-            };
+            }
             // The child's window is ours flipped: its alpha is our -beta.
             let score = self.search_child(pos, &child, depth, ply, alpha, beta);
             if self.stopped {
@@ -718,10 +720,11 @@ impl<'t> Searcher<'t> {
         alpha = alpha.max(stand_pat);
         let mut moves = pseudo_legal_captures(pos);
         sort_by_mvv_lva(pos, moves.as_mut_slice());
+        let mut child = *pos;
         for m in moves.iter() {
-            let Some(child) = make_move_if_legal(pos, m) else {
+            if !make_move_if_legal_into(pos, m, &mut child) {
                 continue;
-            };
+            }
             self.nodes += 1;
             if self.out_of_budget() {
                 return 0;
