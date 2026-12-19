@@ -35,6 +35,7 @@ the code looks like. Notes on each row follow the tables.
 | S4.3: time management | 2026-12-17 | 7.0 M (130,517,579 nodes, depth 6) | not run | not measured (played at the release, v0.7.1) | 576 KB (474 KB stripped) | 18.7 MB |
 | S3 + S4: piece-square tables, UCI and time management, `v0.7.1` | 2026-12-17 | 8.6 M (130,517,579 nodes, depth 6) | not run | won 198, lost 1, drew 1 of 200 vs `v0.7.0` at 10+0.1 (too lopsided for an Elo figure) | 576 KB (474 KB stripped) | 18.7 MB |
 | T1.2: Rust 2024 and pinned toolchain | 2026-12-18 | 10.0 M (130,517,579 nodes, depth 6) | not run | 0 (same search) | 570 KB (465 KB stripped) | 18.7 MB |
+| T1: tests and tooling, `v0.7.2` | 2026-12-19 | 8.2 M (130,517,579 nodes, depth 6) | 40 M | 0 (same moves as `v0.7.1`) | 570 KB (465 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -66,6 +67,7 @@ the code looks like. Notes on each row follow the tables.
 | S4.3: time management | 1 | 3,335 | 3,954 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 9.3 s |
 | S3 + S4: piece-square tables, UCI and time management, `v0.7.1` | 7 | 3,335 | 3,954 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 11.7 s |
 | T1.2: Rust 2024 and pinned toolchain | 0 | 3,335 | 3,952 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 7.1 s |
+| T1: tests and tooling, `v0.7.2` | 2 | 3,335 | 3,952 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 9.3 s |
 
 ### Notes
 
@@ -510,6 +512,12 @@ the code looks like. Notes on each row follow the tables.
   comparison includes the compiler change. The binary is 6 KB smaller. Test
   code lines went from 3,954 to 3,952: rustfmt's 2024 style joins a few
   lines. Strength not measured: same search.
+- **T1, `v0.7.2`:** the milestone as a whole (steps 1 and 2; SPRT and
+  the author's PC moved to Later). Next to `v0.7.1` on the same machine,
+  averages of 10 runs: `bench` 8.10 M/s (±8.6 %) → 8.23 M/s (±6.9 %),
+  +1.6 %, and `perft 6` 40.2 M/s → 40.2 M/s, both inside the spread. The
+  node count is unchanged, so no match. This machine was slower than at
+  T1.2, which is why the columns dropped.
 
 ## How each column is measured
 
