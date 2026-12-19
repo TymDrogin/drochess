@@ -8,7 +8,8 @@
 //! The key is the move's ordering score ([`crate::search`] fills it in once
 //! per move, then sorts by it), so sorting never looks at the board again.
 
-use crate::types::{Move, MoveFlags, Square};
+use crate::types::Move;
+use std::mem::MaybeUninit;
 use std::ops::Index;
 
 /// How many moves a list holds. The most any legal chess position has is
@@ -30,7 +31,8 @@ pub struct ScoredMove {
 /// Up to [`MAX_MOVES`] moves, in an array.
 #[derive(Clone)]
 pub struct MoveList {
-    entries: [ScoredMove; MAX_MOVES],
+    /// Only the first `len` entries are initialised.
+    entries: [MaybeUninit<ScoredMove>; MAX_MOVES],
     len: usize,
 }
 
@@ -38,12 +40,8 @@ impl MoveList {
     /// An empty list.
     #[inline]
     pub fn new() -> Self {
-        let filler = ScoredMove {
-            mv: Move::encode(Square::new(0), Square::new(0), MoveFlags::Quiet),
-            key: 0,
-        };
         Self {
-            entries: [filler; MAX_MOVES],
+            entries: [MaybeUninit::uninit(); MAX_MOVES],
             len: 0,
         }
     }
@@ -62,7 +60,7 @@ impl MoveList {
     pub fn push(&mut self, m: Move) {
         debug_assert!(self.len < MAX_MOVES, "move list overflow");
         if self.len < MAX_MOVES {
-            self.entries[self.len] = ScoredMove { mv: m, key: 0 };
+            self.entries[self.len] = MaybeUninit::new(ScoredMove { mv: m, key: 0 });
             self.len += 1;
         }
     }
@@ -82,13 +80,16 @@ impl MoveList {
     /// The entries, moves with keys.
     #[inline]
     pub fn as_slice(&self) -> &[ScoredMove] {
-        &self.entries[..self.len]
+        // SAFETY: the first `len` entries are initialised (see `push`), and
+        // `MaybeUninit<T>` has the layout of `T`.
+        unsafe { std::slice::from_raw_parts(self.entries.as_ptr().cast(), self.len) }
     }
 
     /// The entries, to sort or reorder them.
     #[inline]
     pub fn as_mut_slice(&mut self) -> &mut [ScoredMove] {
-        &mut self.entries[..self.len]
+        // SAFETY: as in `as_slice`.
+        unsafe { std::slice::from_raw_parts_mut(self.entries.as_mut_ptr().cast(), self.len) }
     }
 
     /// The moves, in list order.
@@ -111,8 +112,9 @@ impl MoveList {
     pub fn retain(&mut self, mut keep: impl FnMut(Move) -> bool) {
         let mut kept = 0;
         for i in 0..self.len {
-            if keep(self.entries[i].mv) {
-                self.entries[kept] = self.entries[i];
+            let entry = self.as_slice()[i];
+            if keep(entry.mv) {
+                self.entries[kept] = MaybeUninit::new(entry);
                 kept += 1;
             }
         }
@@ -163,6 +165,7 @@ impl<'a> IntoIterator for &'a MoveList {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::{MoveFlags, Square};
 
     fn mv(from: u8, to: u8) -> Move {
         Move::encode(Square::new(from), Square::new(to), MoveFlags::Quiet)
