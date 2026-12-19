@@ -5,7 +5,7 @@ search, no UCI) to "plays complete legal games in the console and in a GUI",
 and then makes it stronger. The design choices behind it are in
 [DECISIONS.md](DECISIONS.md); the `Dn` references point there.
 
-**Status (2026-12-17):** M0–M7 are done, so the engine counts as done (D1).
+**Status (2026-12-19):** M0–M7 are done, so the engine counts as done (D1).
 Lichess (M8) is postponed (D3). The work now is
 [improving the engine](#improving-the-engine-next):
 [M9: Performance](#m9-performance--release-v050) is done (release
@@ -16,8 +16,9 @@ and [S2](#s2-quiescence-search-and-mvv-lva--release-v070) are done
 [S3](#s3-piece-square-tables) (piece-square tables) and
 [S4](#s4-uci-and-time-management--release-v071-with-s3) (UCI and time
 management), released together as **v0.7.1**.
-[T1](#t1-tests-and-tooling--release-v072) (tests and tooling, **v0.7.2**)
-is next.
+[T1](#t1-tests-and-tooling--release-v072) (tests and tooling) is done as
+**v0.7.2**. Next is [M10](#m10-performance-round-2--release-v073)
+(raw speed, round 2, **v0.7.3**), then M11 (board layout, **v0.7.4**).
 
 ## How we work
 
@@ -533,17 +534,80 @@ small; where it fits, a step's docs ride in its own pull request.
    **Done 2026-12-18:** Rust 1.100.1, edition 2024 (D38). `cargo fix
    --edition` changed nothing; the rest was rustfmt's 2024 style and one
    clippy `collapsible_if`. CI installs the toolchain with `rustup show`.
-3. **SPRT matches:** `scripts/match.py` plays until the result is
-   statistically clear (fastchess's SPRT) instead of a fixed 200 games:
-   big changes settle in few games, small ones get as many as they need.
-4. **Steady speed numbers:** `scripts/measure.py` timings run on the
-   author's PC, which is steadier than the cloud machines (±7–12 %), once
-   cloud sessions can reach it through Remote Control.
+3. ~~SPRT matches~~ and 4. ~~steady speed numbers on the author's PC~~:
+   moved to [Later](#later-not-scheduled) (2026-12-19). SPRT comes back
+   with the first change that needs a close match (S6). The author's PC
+   can be reached through Remote Control and settles close speed results
+   (M10's rule), but isn't the default measuring machine.
 5. **Release v0.7.2.**
+   **Done 2026-12-19:** T1 steps 1 and 2. No match: the moves are the
+   same as v0.7.1's (`bench` 6 still gives 130,517,579 nodes).
 
-After T1, as its own step: **killers and history** (better order for
-quiet moves, so the search cuts more branches again), the first change
-judged by an SPRT match at equal time.
+**Released v0.7.2 on 2026-12-19.** CI now runs the slow tests on every
+pull request, and every machine builds with the same Rust (1.100.1,
+edition 2024).
+
+#### M10: Performance, round 2 → release **v0.7.3**
+
+Planned with the author on 2026-12-19, from a profile of v0.7.1's `bench`
+and a reading of Stockfish, Weiss and Viridithas (how strong engines store
+the board, list and sort moves, make moves and evaluate). Raw speed only:
+**every step keeps exactly the same moves** (`bench` 6 stays at
+130,517,579 nodes, tests unchanged), so no matches. Speed is measured with
+`scripts/measure.py` on the cloud machine; a result under about 5 % is
+checked on the author's PC. Copy-make stays (D12, D32).
+
+What the profile showed (bench 5, upper limits per item): looking up
+"which piece is on this square" by scanning 12 bitboards about 14 %;
+sorting captures with a key recomputed on every comparison about 9 % more;
+a new heap move list per position about 10 %; copying `Position` two or
+three times per move about 10 %; evaluation from scratch about 11 %.
+
+1. **A move list on the stack, with each move's score stored once**
+   (Sonnet; one gate on the finished pull request). A fixed-size list
+   instead of a `Vec` per position, holding each move next to its ordering
+   key, computed once and reused by the sort. An experiment with the keys
+   alone gave about −8 % with the same node count.
+2. **Copy the position once per move** (Sonnet; one gate). `make_move` and
+   `make_move_if_legal` write the new position once, where it is used,
+   instead of copying it two or three times.
+3. **Incremental evaluation** (Opus; design and code gates). `Position`
+   keeps the material and table score of every piece but the kings up to
+   date in `make_move`; the two kings are looked up at evaluation time,
+   since the king's table switches in the endgame.
+4. **Release v0.7.3** (no match: same moves; `bench` speed against v0.7.2).
+
+#### M11: Board layout → release **v0.7.4**
+
+Planned 2026-12-19, after M10: six piece-type and two colour bitboards
+instead of twelve piece bitboards, plus a "mailbox" of 4 bits per square,
+so "which piece is on e4" is one read instead of up to twelve bitboard
+tests, as in Stockfish and Weiss. About 112 bytes, so `Position` stays
+within 128 (D32). Opus, design and code gates, perft checked. Same moves.
+
+#### M12: Move generation speed
+
+Planned 2026-12-19, after M11. Target: **100 M positions a second** in
+`perft 6` on the cloud machine (about 45–48 M today), with bulk counting
+(the last level counts legal moves without making them), recorded next to
+the figure with every leaf made. Needs legal move generation with pins
+and check masks (D11), so most moves are known legal without making them,
+as in Stockfish. Whether make/unmake is then worth it is decided there.
+
+#### S6: Smarter search (changes play)
+
+Recorded 2026-12-19, kept apart from the raw-speed work; each needs a
+match (SPRT comes back here):
+
+- **Skip losing captures in quiescence**, first a simple test (a more
+  valuable piece takes a defended one), then SEE (static exchange
+  evaluation). An experiment cut `bench` 6 from 130.5 M to 53.3 M
+  positions; whether it plays better is not yet known. Delta pruning was
+  also tried: −1 % positions and slower, dropped.
+- **Killer moves and the history heuristic** for quiet moves. Today 86 %
+  of main-search cut-offs come from the first move tried.
+- **Don't start a depth that won't finish** before the hard time limit
+  (seen in S4.3: about 1.4 s lost at 10 s + 1 s).
 
 #### Later search milestones
 
@@ -563,25 +627,19 @@ tables as S3 and the clock as S4 (both above), and analysis as S5
 
 ## Later (not scheduled)
 
-- Make/unmake in place instead of copy-make (D12), and fully legal move
-  generation with pins and check masks (D11). Kept out of M9 as the hard
-  items (2026-12-15).
+- Make/unmake in place instead of copy-make (D12). Kept out of M9 as a
+  hard item (2026-12-15); revisited in M12. Legal move generation with
+  pins (D11) is part of M12.
+- SPRT matches in `scripts/match.py` (T1 step 3, moved here 2026-12-19;
+  comes back with S6).
 - Choosing PEXT at run time when the CPU supports it (see M9.2).
-- The fixed-size move list from M9.5 (and the other small allocations),
-  for example together with make/unmake, filling a list the caller owns
-  so that it isn't copied when returned. Expect at most 1–2%.
-- The board array from M9.3, once make/unmake replaces copy-make (or in a
-  form that keeps `Position` within 128 bytes, D32, such as 4 bits per
-  square with Stockfish's six piece-type and two colour bitboards).
 - A second, faster official build for newer CPUs (x86-64-v3: AVX2 and BMI2,
   Intel from 2013 and AMD from 2015), next to the one that runs on any CPU
   from about 2008 (D33).
   It would raise the inline-copy limit and allow PEXT in every such build.
 - Tapered (PeSTO-style) evaluation (S3 step 3, optional).
-- Move to Rust edition 2024 (D25).
-- Further search features: killer moves, history heuristic, null-move
-  pruning, late-move reductions; checks in quiescence search, and delta
-  pruning there.
+- Further search features beyond S6: null-move pruning, late-move
+  reductions, checks in quiescence search.
 - Using more than one CPU core (2026-12-16). Today the engine runs on one
   thread, which on a 20-thread desktop shows as about 5% CPU.
   - Multi-threaded perft: each first move counted on its own thread.
