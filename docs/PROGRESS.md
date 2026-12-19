@@ -556,8 +556,10 @@ the code looks like. Notes on each row follow the tables.
   unchanged. Next to `origin/dev` on the same machine, averages of 10 runs:
   `bench` 11.15 M (±4.4 %) → 11.64 M (±5.1 %) nodes/s, **+4.4 %**; `perft 6`
   49.9 M (±5.8 %) → 50.9 M (±10.0 %), +2.0 %, inside the spread. Under 5 %,
-  so it needs the author's PC check: *(result to be added by the
-  coordinator)*.
+  so it was checked on the author's PC (Windows), `bench` 6 against `dev`
+  (2bd5593), 10 runs each, alternating: 13.76 s (±1.9 %) → 13.15 s
+  (±1.7 %), **+4.7 %** speed; every run of the new build beat every run of
+  the old.
 
 ## How each column is measured
 

@@ -579,7 +579,8 @@ three times per move about 10 %; evaluation from scratch about 11 %.
    **Done 2026-12-19:** `make_move_into` and `make_move_if_legal_into` write
    into one slot per node: one 128-byte copy per move instead of three. Same
    130,517,579 nodes. `bench` +4.4 % (11.15 → 11.64 M/s), `perft 6` +2.0 %
-   (inside the spread). Under 5 %, so the author's PC check is pending.
+   (inside the spread). Under 5 %, so checked on the author's PC (Windows):
+   `bench` 6 13.76 s → 13.15 s, **+4.7 %**, 10 alternating runs each.
 3. **Incremental evaluation** (Opus; design and code gates). `Position`
    keeps the material and table score of every piece but the kings up to
    date in `make_move`; the two kings are looked up at evaluation time,
