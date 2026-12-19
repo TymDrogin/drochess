@@ -179,6 +179,7 @@ mod tests {
         let config = EngineConfig {
             quiescence: false,
             piece_square_tables: false,
+            null_move: false,
             ..EngineConfig::default()
         };
         let mut out = Vec::new();
@@ -192,6 +193,7 @@ mod tests {
             1,
             &EngineConfig {
                 piece_square_tables: false,
+                null_move: false,
                 ..EngineConfig::default()
             },
             &mut Vec::new(),
@@ -210,6 +212,7 @@ mod tests {
             hash_megabytes,
             quiescence: false,
             piece_square_tables: false,
+            null_move: false,
             ..EngineConfig::default()
         };
         bench(depth, &config, &mut Vec::new()).unwrap().nodes
@@ -269,6 +272,7 @@ mod tests {
             let config = EngineConfig {
                 hash_megabytes,
                 piece_square_tables: false,
+                null_move: false,
                 ..EngineConfig::default()
             };
             bench(DEFAULT_BENCH_DEPTH, &config, &mut Vec::new())
@@ -282,12 +286,26 @@ mod tests {
     #[test]
     #[ignore] // Tens of seconds in release; CI runs it (by hand: cargo test --release -- --ignored)
     fn with_piece_square_tables_the_count_is_fixed() {
-        // The default settings since S3.1, and the reference number for
+        // The default settings from S3.1 to S6.1, without null-move pruning.
+        let config = EngineConfig {
+            null_move: false,
+            ..EngineConfig::default()
+        };
+        let nodes = bench(DEFAULT_BENCH_DEPTH, &config, &mut Vec::new())
+            .unwrap()
+            .nodes;
+        assert_eq!(nodes, 130_517_579);
+    }
+
+    #[test]
+    #[ignore] // Tens of seconds in release; CI runs it (by hand: cargo test --release -- --ignored)
+    fn with_null_move_pruning_the_count_is_fixed() {
+        // The default settings since S6.1, and the reference number for
         // `drochess bench`.
         let config = EngineConfig::default();
         let nodes = bench(DEFAULT_BENCH_DEPTH, &config, &mut Vec::new())
             .unwrap()
             .nodes;
-        assert_eq!(nodes, 130_517_579);
+        assert_eq!(nodes, 123_483_763);
     }
 }

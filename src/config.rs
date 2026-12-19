@@ -38,6 +38,12 @@ pub struct EngineConfig {
     /// by default): each piece gets a bonus or penalty for its square, on
     /// top of its material value. Off counts material only.
     pub piece_square_tables: bool,
+    /// Null-move pruning in the search (`NullMove`, roadmap S6 step 1; on
+    /// by default): when the side to move is so far ahead that even passing
+    /// its turn still beats the opponent's best alternative in a shallower
+    /// search, the position is cut off without searching its moves. Off
+    /// searches every such position in full, as before.
+    pub null_move: bool,
     /// The transposition table's size in megabytes (`Hash`, D31): 16 by
     /// default, up to [`MAX_HASH_MEGABYTES`]. 0 means no table at all.
     pub hash_megabytes: usize,
@@ -64,6 +70,7 @@ impl Default for EngineConfig {
             alpha_beta: true,
             quiescence: true,
             piece_square_tables: true,
+            null_move: true,
             hash_megabytes: DEFAULT_HASH_MEGABYTES,
             keep_hash: true,
             random_ties: true,
@@ -94,6 +101,7 @@ impl EngineConfig {
             "option name AlphaBeta type check default true".to_string(),
             "option name Quiescence type check default true".to_string(),
             "option name PieceSquareTables type check default true".to_string(),
+            "option name NullMove type check default true".to_string(),
             format!(
                 "option name Hash type spin default {DEFAULT_HASH_MEGABYTES} min 0 max {MAX_HASH_MEGABYTES}"
             ),
@@ -137,6 +145,10 @@ impl EngineConfig {
             }
             "piecesquaretables" => {
                 self.piece_square_tables = parse_check(value).ok_or_else(invalid)?;
+                Ok(())
+            }
+            "nullmove" => {
+                self.null_move = parse_check(value).ok_or_else(invalid)?;
                 Ok(())
             }
             "hash" => {
@@ -252,6 +264,20 @@ mod tests {
         ));
         assert_eq!(config.set_option("piecesquaretables", Some("true")), Ok(()));
         assert!(config.piece_square_tables);
+    }
+
+    #[test]
+    fn null_move_is_on_by_default_and_can_be_switched_off() {
+        let mut config = EngineConfig::default();
+        assert!(config.null_move);
+        assert_eq!(config.set_option("NullMove", Some("false")), Ok(()));
+        assert!(!config.null_move);
+        assert!(matches!(
+            config.set_option("nullmove", Some("off")),
+            Err(OptionError::InvalidValue { .. })
+        ));
+        assert_eq!(config.set_option("nullmove", Some("true")), Ok(()));
+        assert!(config.null_move);
     }
 
     #[test]
