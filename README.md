@@ -18,7 +18,12 @@ rebuilt after every merge into `dev`.
 
 ## Status
 
-Release `v0.7.1` ("on the clock") brings two things. **Piece-square
+Release `v0.7.2` is a tooling release: CI now also runs the slow tests
+(deep perft and the `bench` node counts) on every change, and the project
+builds with a pinned Rust 1.100.1 (edition 2024). It plays exactly like
+`v0.7.1`.
+
+`v0.7.1` ("on the clock") brought two things. **Piece-square
 tables** teach the engine where pieces belong (knights in the centre, the
 king tucked away until the endgame). And **proper UCI play**: the search
 runs on its own thread, so `stop` and `isready` answer while it thinks,
@@ -85,7 +90,7 @@ so does a build of your own on an Intel or AMD PC; see the
 
 ### Prerequisites
 
-- [Rust](https://www.rust-lang.org/tools/install)
+- [Rust](https://www.rust-lang.org/tools/install) (via rustup; the project pins Rust 1.100.1 in `rust-toolchain.toml` and rustup installs it automatically)
 
 ### Installation
 

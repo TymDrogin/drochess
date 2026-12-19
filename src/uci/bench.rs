@@ -14,7 +14,7 @@
 use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
-use super::{set_up, StartingPosition};
+use super::{StartingPosition, set_up};
 use crate::config::EngineConfig;
 use crate::search::search;
 use crate::search::tt::TranspositionTable;
@@ -241,7 +241,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore] // A few seconds in a release build: cargo test --release -- --ignored
+    #[ignore] // A few seconds in release; CI runs it (by hand: cargo test --release -- --ignored)
     fn without_a_table_the_count_is_that_of_iterative_deepening() {
         // `Hash` 0 searches exactly as before the table (S1.1), with the
         // move order of S2.1.
@@ -250,7 +250,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore] // A few seconds in a release build: cargo test --release -- --ignored
+    #[ignore] // A few seconds in release; CI runs it (by hand: cargo test --release -- --ignored)
     fn with_the_default_table_the_count_is_fixed() {
         // Clearing the table before each position makes the count repeat.
         // The depth 6 count is the reference number for `drochess bench`.
@@ -261,7 +261,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore] // Tens of seconds in a release build: cargo test --release -- --ignored
+    #[ignore] // Tens of seconds in release; CI runs it (by hand: cargo test --release -- --ignored)
     fn with_quiescence_the_count_is_fixed() {
         // The depth 6 count with the default table is the reference number
         // for `drochess bench` (S2.2).
@@ -280,7 +280,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore] // Tens of seconds in a release build: cargo test --release -- --ignored
+    #[ignore] // Tens of seconds in release; CI runs it (by hand: cargo test --release -- --ignored)
     fn with_piece_square_tables_the_count_is_fixed() {
         // The default settings since S3.1, and the reference number for
         // `drochess bench`.

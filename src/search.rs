@@ -59,14 +59,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use crate::config::EngineConfig;
-use crate::eval::{evaluate, Score};
+use crate::eval::{Score, evaluate};
 use crate::movegen::{
     is_in_check, legal_moves, make_move_if_legal, pseudo_legal_captures, pseudo_legal_moves,
 };
 use crate::position::Position;
 use crate::types::Move;
 use ordering::{order_moves, sort_by_mvv_lva};
-use tt::{score_from_table, score_to_table, Bound, Entry, TranspositionTable};
+use tt::{Bound, Entry, TranspositionTable, score_from_table, score_to_table};
 
 /// The score of giving checkmate on the move. Being mated `ply` half-moves
 /// from the root scores `-(MATE - ply)`, so a faster mate scores higher and
@@ -816,11 +816,7 @@ impl<'t> Searcher<'t> {
 /// The score when the side to move has no legal move: checkmated if in
 /// check, otherwise stalemate, which is a draw.
 fn no_moves_score(pos: &Position, ply: Score) -> Score {
-    if is_in_check(pos) {
-        -(MATE - ply)
-    } else {
-        0
-    }
+    if is_in_check(pos) { -(MATE - ply) } else { 0 }
 }
 
 /// Mate distance in full moves, for UCI's `score mate N`: positive when the

@@ -62,7 +62,7 @@ rather than deleting it.
 | D23 | **Every milestone records progress** in `docs/PROGRESS.md`: nodes per second (`bench`), Elo against the previous version (fastchess matches), release binary size and peak memory. The baseline row is `v0.1.0`. | See progress over time. |
 | D30 | **`unsafe` only where speed needs it**: the magic-bitboard table lookup and the PEXT intrinsic (roadmap M9). Each `unsafe` block says why it is sound, and the code it speeds up is tested against a safe version. Everything else stays safe Rust. Added 2026-12-15. | The engine has had no `unsafe` since M3; keep it rare and checked, but don't give up the standard speed-ups. |
 | D24 | **CI on every pull request**: `cargo build`, `cargo test`, `cargo clippy`, `cargo fmt --check`. Failures block merging. The one-off reformat is its own pull request. | Nothing broken reaches `dev`. |
-| D25 | **Stay on Rust edition 2021** for now. | Moving to 2024 is on the TODO list in the roadmap. |
+| D25 | ~~**Stay on Rust edition 2021** for now.~~ **Changed 2026-12-18: edition 2024** (roadmap T1.2, with the pinned toolchain, D38). | Moving to 2024 was on the TODO list in the roadmap. The migration needed no code changes beyond formatting and one lint. |
 
 ## Workflow and versioning
 
@@ -70,6 +70,7 @@ rather than deleting it.
 |---|---|---|
 | D26 | **One task = one `task/<name>` branch in its own git worktree** (`.claude/worktrees/<name>`). The branch is pushed and opened as a pull request into `dev`. The author reviews and merges it on GitHub. | Every change is reviewed and isolated, and can be thrown away cheaply. |
 | D27 | **`v0.1.0` marks the engine as written by hand** by its author, before the rework (GitHub release `v0.1.0`). Later milestones bump the version. | Remember the original and see the progress. Changed 2026-12-17: versions go up in smaller steps; the S3 and S4 release is `v0.7.1` (not `v0.8.0`) and the tests-and-tooling milestone T1 is `v0.7.2`. |
+| D38 | **The Rust toolchain is pinned in `rust-toolchain.toml`** (1.100.1, with rustfmt and clippy), and the crate uses the 2024 edition. CI installs it with `rustup show`, which reads that file, so the version is written in one place. The pin moves only in a pull request of its own. | CI, cloud sessions and the author's PC compile with the same compiler, so a new stable release can't break CI by itself and speed numbers stay comparable. The cost is a manual bump now and then. Added 2026-12-18 (roadmap T1.2). |
 
 ## Documentation
 

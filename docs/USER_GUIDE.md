@@ -32,7 +32,9 @@ the console described in section 2; GUIs and lichess-bot start it themselves.
 
 ### Build it yourself
 
-You need **Rust** (stable) and **git**.
+You need **Rust** and **git**. The project pins its Rust version (1.100.1)
+in `rust-toolchain.toml`: rustup installs that version by itself the first
+time you run `cargo` in the project folder, so there is nothing to choose.
 
 - **Windows:** download and run `rustup-init.exe` from <https://rustup.rs>,
   keeping the defaults. It asks to install the Visual Studio C++ build tools
@@ -70,7 +72,7 @@ Other useful commands:
 | Command | What it does |
 |---|---|
 | `cargo test` | Runs the tests (takes a few seconds) |
-| `cargo test -- --ignored` | Also runs the slow, deep perft tests |
+| `cargo test --release -- --ignored` | Runs the slow tests (deep perft and `bench` node counts), about a minute; CI runs them too |
 | `cargo doc --open` | Builds the API docs and opens them in a browser |
 | `cargo run --release -- bench` | Runs the speed test and exits |
 | `cargo run --release -- perft 5` | Counts moves from the start position and exits |

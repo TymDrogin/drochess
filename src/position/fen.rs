@@ -1,11 +1,11 @@
 //! Reading a position from FEN (Forsyth–Edwards Notation), D7.
 
 use crate::position::{
+    Position,
     board::*,
     castling_rights::{CastlingRights, CastlingSide},
     make_move::is_en_passant_possible,
     zobrist::*,
-    Position,
 };
 use crate::types::geometry::BOARD_SIDE_LENGTH;
 use crate::types::*;
@@ -258,7 +258,7 @@ fn parse_board(s: &str) -> Result<Board, FenError> {
                     return Err(FenError::PieceLayout(format!(
                         "Invalid symbol '{}' encountered",
                         piece
-                    )))
+                    )));
                 }
             }
             // Increment index
