@@ -85,7 +85,7 @@ so does a build of your own on an Intel or AMD PC; see the
 
 ### Prerequisites
 
-- [Rust](https://www.rust-lang.org/tools/install)
+- [Rust](https://www.rust-lang.org/tools/install) (via rustup; the project pins Rust 1.100.1 in `rust-toolchain.toml` and rustup installs it automatically)
 
 ### Installation
 

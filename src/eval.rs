@@ -362,7 +362,7 @@ mod tests {
         assert!(endgame("4k3/8/8/8/8/8/8/2NQK3 w - - 0 1")); // queen and a minor
         assert!(!endgame("4k3/8/8/8/8/8/8/1NBQK3 w - - 0 1")); // two minors
         assert!(!endgame("4k3/8/8/8/8/8/8/R2QK3 w - - 0 1")); // queen and rook
-                                                              // Both sides need to qualify.
+        // Both sides need to qualify.
         assert!(endgame("3qk3/8/8/8/8/8/8/2NQK3 w - - 0 1")); // both qualify
         assert!(!endgame("1nbqk3/8/8/8/8/8/8/3QK3 w - - 0 1")); // Black: two minors
         assert!(!endgame("r2qk3/8/8/8/8/8/8/3QK3 w - - 0 1")); // Black: queen and rook

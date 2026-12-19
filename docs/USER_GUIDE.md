@@ -32,7 +32,9 @@ the console described in section 2; GUIs and lichess-bot start it themselves.
 
 ### Build it yourself
 
-You need **Rust** (stable) and **git**.
+You need **Rust** and **git**. The project pins its Rust version (1.100.1)
+in `rust-toolchain.toml`: rustup installs that version by itself the first
+time you run `cargo` in the project folder, so there is nothing to choose.
 
 - **Windows:** download and run `rustup-init.exe` from <https://rustup.rs>,
   keeping the defaults. It asks to install the Visual Studio C++ build tools

@@ -6,8 +6,8 @@
 //! Stockfish. One stream means no two keys repeat, and the keys never change
 //! between builds.
 
-use crate::position::constants::CASTLING_CONFIGURATIONS_NUM;
 use crate::position::Position;
+use crate::position::constants::CASTLING_CONFIGURATIONS_NUM;
 use crate::types::geometry::*;
 use crate::types::*;
 

@@ -530,6 +530,9 @@ small; where it fits, a step's docs ride in its own pull request.
 2. **Rust 2024 edition and a pinned toolchain:** `edition = "2024"` and a
    `rust-toolchain.toml` with the current stable Rust, so CI, cloud
    sessions and the author's PC build with the same compiler.
+   **Done 2026-12-18:** Rust 1.100.1, edition 2024 (D38). `cargo fix
+   --edition` changed nothing; the rest was rustfmt's 2024 style and one
+   clippy `collapsible_if`. CI installs the toolchain with `rustup show`.
 3. **SPRT matches:** `scripts/match.py` plays until the result is
    statistically clear (fastchess's SPRT) instead of a fixed 200 games:
    big changes settle in few games, small ones get as many as they need.

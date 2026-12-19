@@ -27,12 +27,12 @@ use std::time::{Duration, Instant};
 use crate::config::{EngineConfig, OptionError};
 use crate::eval::Score;
 use crate::movegen::legal_moves;
-use crate::position::{Position, DEFAULT_FEN};
+use crate::position::{DEFAULT_FEN, Position};
 use crate::search::tt::TranspositionTable;
-use crate::search::{mate_in, search, search_limited, DepthInfo, Limits, MAX_DEPTH};
+use crate::search::{DepthInfo, Limits, MAX_DEPTH, mate_in, search, search_limited};
 use crate::types::{Move, Side};
 
-pub use command::{parse, Command, GoArgs, StartingPosition};
+pub use command::{Command, GoArgs, StartingPosition, parse};
 
 const ENGINE_NAME: &str = "drochess";
 const ENGINE_AUTHOR: &str = "Tym Drogin";
@@ -696,9 +696,11 @@ mod tests {
             .unwrap()
             .strip_prefix("bestmove ")
             .unwrap();
-        assert!(legal_moves(&uci.position)
-            .iter()
-            .any(|m| m.to_uci() == best));
+        assert!(
+            legal_moves(&uci.position)
+                .iter()
+                .any(|m| m.to_uci() == best)
+        );
     }
 
     #[test]

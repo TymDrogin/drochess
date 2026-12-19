@@ -23,7 +23,7 @@ mod make_move;
 mod repetition;
 pub mod zobrist;
 
-pub use fen::{FenError, DEFAULT_FEN};
+pub use fen::{DEFAULT_FEN, FenError};
 pub use repetition::FIFTY_MOVE_LIMIT;
 
 use crate::types::{Side, Square};
