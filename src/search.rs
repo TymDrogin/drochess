@@ -61,7 +61,8 @@ use std::time::Instant;
 use crate::config::EngineConfig;
 use crate::eval::{Score, evaluate};
 use crate::movegen::{
-    is_in_check, legal_moves, make_move_if_legal, pseudo_legal_captures, pseudo_legal_moves,
+    MoveList, is_in_check, legal_moves, make_move_if_legal, pseudo_legal_captures,
+    pseudo_legal_moves,
 };
 use crate::position::Position;
 use crate::types::Move;
@@ -237,14 +238,14 @@ pub fn search_limited(
     else {
         // Stopped inside depth 1: any legal move beats none. Ordered as
         // the root orders them, so the table's move comes first.
-        let mut moves = legal_moves(pos);
+        let mut moves = MoveList::from_moves(&legal_moves(pos));
         order_moves(
             pos,
             &mut moves,
             searcher.probe(pos.zobrist_key).and_then(|e| e.best_move),
         );
         return SearchResult {
-            best_move: moves.first().copied(),
+            best_move: moves.first(),
             score: 0,
             nodes: searcher.nodes,
             depth: 0,
@@ -512,12 +513,12 @@ impl<'t> Searcher<'t> {
         }
         let generated = legal_moves(pos);
         let first = previous_best.or_else(|| self.probe(pos.zobrist_key)?.best_move);
-        let mut moves = generated.clone();
+        let mut moves = MoveList::from_moves(&generated);
         order_moves(pos, &mut moves, first);
         let mut best_score = -INFINITY;
         // (Generation index, principal variation) of each best move.
         let mut best: Vec<(usize, Vec<Move>)> = Vec::new();
-        for m in moves {
+        for m in moves.iter() {
             let alpha = if self.alpha_beta {
                 best_score - 1
             } else {
@@ -643,7 +644,7 @@ impl<'t> Searcher<'t> {
         order_moves(pos, &mut moves, stored.and_then(|entry| entry.best_move));
         let mut best = -INFINITY;
         let mut best_move = None;
-        for m in moves {
+        for m in moves.iter() {
             let Some(child) = make_move_if_legal(pos, m) else {
                 continue;
             };
@@ -716,8 +717,8 @@ impl<'t> Searcher<'t> {
         }
         alpha = alpha.max(stand_pat);
         let mut moves = pseudo_legal_captures(pos);
-        sort_by_mvv_lva(pos, &mut moves);
-        for m in moves {
+        sort_by_mvv_lva(pos, moves.as_mut_slice());
+        for m in moves.iter() {
             let Some(child) = make_move_if_legal(pos, m) else {
                 continue;
             };
@@ -1693,7 +1694,7 @@ mod tests {
             // Without a table: the first move in search order, with no
             // report and no random draw.
             let (result, reports, next_random) = limited(&pos, node_limit(1), None, 7);
-            let mut moves = legal_moves(&pos);
+            let mut moves = MoveList::from_moves(&legal_moves(&pos));
             order_moves(&pos, &mut moves, None);
             assert_eq!(
                 (result.best_move, result.score, result.depth),
@@ -1702,7 +1703,7 @@ mod tests {
             assert!(reports.is_empty());
             assert_eq!(next_random, fastrand::Rng::with_seed(7).u64(..));
             // With the table's move for this position: that move.
-            let last = *moves.last().unwrap();
+            let last = moves[moves.len() - 1];
             let mut table = small_table();
             table.store(Entry {
                 key: pos.zobrist_key,

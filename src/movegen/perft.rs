@@ -2,7 +2,7 @@
 //! of a given length. The counts for well-known positions are published, so
 //! matching them is the standard test of a move generator (D22).
 
-use super::legal_moves;
+use super::{legal_moves, make_move_if_legal, pseudo_legal_moves};
 use crate::position::Position;
 use crate::types::Move;
 
@@ -13,10 +13,14 @@ use crate::types::Move;
 pub fn perft(pos: &Position, depth: u8) -> u64 {
     match depth {
         0 => 1,
-        1 => legal_moves(pos).len() as u64,
-        _ => legal_moves(pos)
-            .into_iter()
-            .map(|m| perft(&pos.make_move(m), depth - 1))
+        1 => pseudo_legal_moves(pos)
+            .iter()
+            .filter(|&m| make_move_if_legal(pos, m).is_some())
+            .count() as u64,
+        _ => pseudo_legal_moves(pos)
+            .iter()
+            .filter_map(|m| make_move_if_legal(pos, m))
+            .map(|child| perft(&child, depth - 1))
             .sum(),
     }
 }

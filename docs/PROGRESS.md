@@ -36,6 +36,7 @@ the code looks like. Notes on each row follow the tables.
 | S3 + S4: piece-square tables, UCI and time management, `v0.7.1` | 2026-12-17 | 8.6 M (130,517,579 nodes, depth 6) | not run | won 198, lost 1, drew 1 of 200 vs `v0.7.0` at 10+0.1 (too lopsided for an Elo figure) | 576 KB (474 KB stripped) | 18.7 MB |
 | T1.2: Rust 2024 and pinned toolchain | 2026-12-18 | 10.0 M (130,517,579 nodes, depth 6) | not run | 0 (same search) | 570 KB (465 KB stripped) | 18.7 MB |
 | T1: tests and tooling, `v0.7.2` | 2026-12-19 | 8.2 M (130,517,579 nodes, depth 6) | 40 M | 0 (same moves as `v0.7.1`) | 570 KB (465 KB stripped) | 18.7 MB |
+| M10.1: move list on the stack | 2026-12-19 | 11.1 M (130,517,579 nodes, depth 6) | 46 M | 0 (same moves as `v0.7.2`) | 563 KB (459 KB stripped) | 18.7 MB |
 
 ### Code
 
@@ -68,6 +69,7 @@ the code looks like. Notes on each row follow the tables.
 | S3 + S4: piece-square tables, UCI and time management, `v0.7.1` | 7 | 3,335 | 3,954 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 11.7 s |
 | T1.2: Rust 2024 and pinned toolchain | 0 | 3,335 | 3,952 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 7.1 s |
 | T1: tests and tooling, `v0.7.2` | 2 | 3,335 | 3,952 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 9.3 s |
+| M10.1: move list on the stack | 0 | 3,460 | 3,985 | 170 | 256 (+10 ignored) | 0 | 15 | 7 | 7 | 6.3 s |
 
 ### Notes
 
@@ -518,6 +520,27 @@ the code looks like. Notes on each row follow the tables.
   +1.6 %, and `perft 6` 40.2 M/s → 40.2 M/s, both inside the spread. The
   node count is unchanged, so no match. This machine was slower than at
   T1.2, which is why the columns dropped.
+
+- **M10.1: move list on the stack:** a `MoveList` (256 moves, 4 bytes each:
+  the move and its ordering key; 1 KiB on the stack) replaces the `Vec` per
+  position, and each capture's MVV-LVA key is worked out once and the
+  captures are insertion-sorted by it (stable, so the order is unchanged).
+  Next to `origin/dev` on the same machine, averages of 10 runs: `bench`
+  10.67 M/s (±2.8 %) → 11.11 M/s (±4.0 %), **+4.1 %**, and `perft 6`
+  47.6 M/s (±5.2 %) → 46.5 M/s (±9.9 %), −2.4 %, inside the spread. The
+  node count is unchanged (130,517,579). Under 5 %, so it was checked on
+  the author's PC (Windows, 10 cores), `bench` 6 against `dev` (7649fbd),
+  10 runs each, alternating: 17.01 s (±3 %) → 13.48 s (±2 %), time −21 %,
+  speed **+26 %**; every run of the new build beat every run of the old.
+  The gap to the cloud figure is most likely Windows' heap allocator,
+  which is much slower than Linux's, so removing an allocation per
+  position pays off far more there (and the release exe is for Windows).
+  A first version that zeroed the array gave no gain at all (−0.3 %
+  `bench`); leaving the unused entries uninitialised (`MaybeUninit`, two
+  small `unsafe` slices) is what made the difference; D30 now allows them
+  (2026-12-19). A push past 256 moves panics in every build.
+  The machine ran faster for this row than for the T1 row, so compare with
+  the figures above, not with that row.
 
 ## How each column is measured
 
