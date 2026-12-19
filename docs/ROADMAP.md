@@ -570,7 +570,9 @@ three times per move about 10 %; evaluation from scratch about 11 %.
    alone gave about −8 % with the same node count.
    **Done 2026-12-19:** `bench` +4.1 % (10.67 → 11.11 M/s, same
    130,517,579 nodes), `perft 6` −2.4 % (inside the spread). Under the −8 %
-   of the experiment, and under 5 %: to be checked on the author's PC.
+   of the experiment, and under 5 %, so checked on the author's PC
+   (Windows): `bench` 6 17.01 s → 13.48 s, **+26 %** speed, 10 alternating
+   runs each.
 2. **Copy the position once per move** (Sonnet; one gate). `make_move` and
    `make_move_if_legal` write the new position once, where it is used,
    instead of copying it two or three times.
