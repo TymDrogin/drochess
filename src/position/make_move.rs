@@ -35,6 +35,37 @@ impl Position {
         );
     }
 
+    /// The same position with the other side to move: the "null move" of
+    /// null-move pruning, where the side to move passes. En passant is
+    /// cleared (the pawn that could take no longer gets the chance), the
+    /// clocks advance as for a quiet move, and castling rights stay. The
+    /// side to move must not be in check, since passing would then leave
+    /// its king to be taken.
+    pub fn pass_turn(&self) -> Position {
+        let mut next = *self;
+        if let Some(ep) = next.en_passant.take() {
+            next.zobrist_key ^= KEYS.en_passant[ep.get_file() as usize];
+        }
+        next.half_move_clock = next.half_move_clock.saturating_add(1);
+        if self.side_to_move == Side::Black {
+            next.full_move_count += 1;
+        }
+        next.side_to_move = self.side_to_move.opposite();
+        next.zobrist_key ^= KEYS.black_to_move;
+        debug_assert_eq!(next.zobrist_key, Zobrist::hash(&next));
+        next
+    }
+
+    /// Whether the side to move has a knight, bishop, rook or queen. With
+    /// only king and pawns, passing can be better than every legal move
+    /// (zugzwang), so null-move pruning is not used then.
+    pub fn has_non_pawn_material(&self) -> bool {
+        let us = self.side_to_move;
+        let pawns_and_king = self.board.get_bitboard_of(PieceType::Pawn, us)
+            | self.board.get_bitboard_of(PieceType::King, us);
+        (self.board.occupancy[us as usize] & !pawns_and_king).is_not_empty()
+    }
+
     fn apply(&mut self, m: Move) {
         let (from, to, flags) = m.decode();
         let us = self.side_to_move;
@@ -341,5 +372,46 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn pass_turn_flips_the_side_and_clears_en_passant() {
+        let pos = Position::from_fen("4k3/8/8/8/3pP3/8/8/4K3 b - e3 3 7").unwrap();
+        let passed = pos.pass_turn();
+        assert_eq!(passed.to_fen(), "4k3/8/8/8/3pP3/8/8/4K3 w - - 4 8");
+        assert_eq!(passed.zobrist_key, Zobrist::hash(&passed));
+        let back = passed.pass_turn();
+        assert_eq!(back.board, pos.board);
+        assert_eq!(back.side_to_move, pos.side_to_move);
+        // Back to the same board and side, but en passant is gone.
+        let without_ep = Position::from_fen("4k3/8/8/8/3pP3/8/8/4K3 b - - 0 1").unwrap();
+        assert_eq!(back.zobrist_key, without_ep.zobrist_key);
+    }
+
+    #[test]
+    fn pass_turn_hash_matches_full_recompute() {
+        let fens = [
+            DEFAULT_FEN,
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+            "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3",
+        ];
+        for fen in fens {
+            let pos = Position::from_fen(fen).unwrap();
+            let passed = pos.pass_turn();
+            assert_eq!(passed.zobrist_key, Zobrist::hash(&passed), "{fen}");
+            assert_ne!(passed.zobrist_key, pos.zobrist_key, "{fen}");
+            assert_eq!(passed.en_passant, None);
+            assert_eq!(passed.castling_rights, pos.castling_rights);
+        }
+    }
+
+    #[test]
+    fn non_pawn_material_is_anything_but_king_and_pawns() {
+        let has = |fen: &str| Position::from_fen(fen).unwrap().has_non_pawn_material();
+        assert!(!has("4k3/pppp4/8/8/8/8/PPPP4/4K3 w - - 0 1"));
+        assert!(has("4k3/pppp4/8/8/8/8/PPPP4/4KN2 w - - 0 1"));
+        // Only the side to move counts.
+        assert!(!has("4k3/pppp4/8/8/8/8/PPPP4/4KN2 b - - 0 1"));
+        assert!(has(DEFAULT_FEN));
     }
 }

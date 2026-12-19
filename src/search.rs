@@ -317,6 +317,10 @@ struct Searcher<'t> {
     alpha_beta: bool,
     quiescence: bool,
     piece_square_tables: bool,
+    null_move: bool,
+    /// How many null-move searches were started, for the tests.
+    #[cfg(test)]
+    null_searches: u64,
     /// The transposition table, borrowed from its owner (the UCI engine, or
     /// `bench`) for this one search; `None` searches without one.
     table: Option<&'t mut TranspositionTable>,
@@ -348,6 +352,9 @@ impl<'t> Searcher<'t> {
             alpha_beta: config.alpha_beta,
             quiescence: config.quiescence,
             piece_square_tables: config.piece_square_tables,
+            null_move: config.null_move,
+            #[cfg(test)]
+            null_searches: 0,
             table: None,
             nodes: 0,
             history: history.to_vec(),
@@ -411,7 +418,7 @@ impl<'t> Searcher<'t> {
         beta: Score,
     ) -> Score {
         self.history.push(pos.zobrist_key);
-        let score = -self.negamax(child, depth - 1, ply + 1, -beta, -alpha);
+        let score = -self.negamax(child, depth - 1, ply + 1, -beta, -alpha, true);
         self.history.pop();
         score
     }
@@ -591,6 +598,10 @@ impl<'t> Searcher<'t> {
     /// Otherwise the stored best move is searched first, and the result is
     /// stored when the moves are done.
     ///
+    /// Null-move pruning (roadmap S6 step 1) comes next, when `null_allowed`
+    /// (the move into this position was not itself a pass); see
+    /// [`Searcher::null_move_cutoff`].
+    ///
     /// Once the search is stopped (D37), it returns 0 at once, a score the
     /// caller must not use, and stores nothing.
     fn negamax(
@@ -600,6 +611,7 @@ impl<'t> Searcher<'t> {
         ply: Score,
         mut alpha: Score,
         beta: Score,
+        null_allowed: bool,
     ) -> Score {
         self.nodes += 1;
         if self.out_of_budget() {
@@ -631,6 +643,10 @@ impl<'t> Searcher<'t> {
             stored.and_then(|entry| self.table_cutoff(entry, depth, ply, alpha, beta))
         {
             return score;
+        }
+        if null_allowed && self.null_move_cutoff(pos, depth, ply, beta) {
+            // A score from a stopped null search means nothing.
+            return if self.stopped { 0 } else { beta };
         }
         let original_alpha = alpha;
         // Lazy legality check: each move is checked as it is made, so a move
@@ -686,6 +702,53 @@ impl<'t> Searcher<'t> {
             bound,
         });
         best
+    }
+
+    /// Null-move pruning (roadmap S6 step 1): whether `pos` can be cut off
+    /// at `beta` because even passing the turn holds it. If the side to move
+    /// lets the opponent move twice in a row and a shallower search still
+    /// scores at least `beta`, a real move would almost surely do too, so
+    /// the opponent won't allow this position. Also true when the search
+    /// was stopped inside the null search; the caller checks that first.
+    ///
+    /// Only tried at depth 3 or more (shallower, the null search costs about
+    /// what it saves), never in check (passing would leave the king to be
+    /// taken), never with only king and pawns (zugzwang: there passing can
+    /// be better than every legal move, so "passing holds" proves nothing),
+    /// and only when the evaluation already reaches `beta`. The evaluation
+    /// never comes near [`MATE`], so `beta` is then never a mate score, and
+    /// returning it can't claim a mate the null search found. The root never
+    /// gets here, so every root move keeps its exact score.
+    ///
+    /// The null search is reduced by `R` = 2 + depth / 4 plies more than a
+    /// move would be, with a zero window just under `beta`: it only has to
+    /// answer "at least `beta` or not". Its result is not stored.
+    fn null_move_cutoff(&mut self, pos: &Position, depth: u8, ply: Score, beta: Score) -> bool {
+        if !self.null_move
+            || depth < 3
+            || !pos.has_non_pawn_material()
+            || is_in_check(pos)
+            || evaluate(pos, self.piece_square_tables) < beta
+        {
+            return false;
+        }
+        #[cfg(test)]
+        {
+            self.null_searches += 1;
+        }
+        let reduction = 2 + depth / 4;
+        let passed = pos.pass_turn();
+        self.history.push(pos.zobrist_key);
+        let score = -self.negamax(
+            &passed,
+            depth.saturating_sub(1 + reduction),
+            ply + 1,
+            -beta,
+            -beta + 1,
+            false,
+        );
+        self.history.pop();
+        self.stopped || score >= beta
     }
 
     /// Quiescence search (D35): the score of `pos`, a position at the end of
@@ -861,6 +924,16 @@ mod tests {
     fn material_only() -> EngineConfig {
         EngineConfig {
             piece_square_tables: false,
+            null_move: false,
+            ..EngineConfig::default()
+        }
+    }
+
+    /// The default settings without null-move pruning: the search the pins
+    /// from S3 to S6.1 were made with.
+    fn with_tables() -> EngineConfig {
+        EngineConfig {
+            null_move: false,
             ..EngineConfig::default()
         }
     }
@@ -1101,8 +1174,9 @@ mod tests {
 
     #[test]
     fn node_counts_and_results_with_piece_square_tables_are_pinned() {
-        // The default settings since S3.1: the tables on, with quiescence
-        // search and a table. The start position no longer has 20 equal moves.
+        // The default settings from S3.1 to S6.1: the tables on, with
+        // quiescence search and a table, without null-move pruning. The
+        // start position no longer has 20 equal moves.
         let cases: [(&str, u8, &[&str], Score, u64); 3] = [
             (crate::position::DEFAULT_FEN, 4, &["b1c3", "g1f3"], 0, 4551),
             (
@@ -1120,7 +1194,120 @@ mod tests {
                 2_228,
             ),
         ];
+        check_pins(&with_tables(), true, &cases);
+    }
+
+    #[test]
+    fn node_counts_and_results_with_null_move_pruning_are_pinned() {
+        // The default settings since S6.1: the same positions as above,
+        // with null-move pruning. The second is searched one ply deeper:
+        // at depth 3 the root's children are at depth 2, too shallow for a
+        // null move, so it would search exactly as without.
+        let cases: [(&str, u8, &[&str], Score, u64); 3] = [
+            (crate::position::DEFAULT_FEN, 4, &["b1c3", "g1f3"], 0, 3338),
+            (
+                "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+                4,
+                &["e2a6"],
+                50,
+                41_857,
+            ),
+            (
+                "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+                4,
+                &["b4f4"],
+                70,
+                1937,
+            ),
+        ];
         check_pins(&EngineConfig::default(), true, &cases);
+    }
+
+    /// Searches `fen` to `depth` with a fresh table and `config`: the best
+    /// moves, the score, the nodes and how many null searches were started.
+    fn search_counting(
+        fen: &str,
+        depth: u8,
+        config: &EngineConfig,
+    ) -> (Vec<String>, Score, u64, u64) {
+        let pos = Position::from_fen(fen).unwrap();
+        let mut table = small_table();
+        let mut searcher = Searcher::new(config, &[]);
+        searcher.table = Some(&mut table);
+        let root = searcher.deepen(&pos, depth, &mut |_| {});
+        let moves = root.lines.iter().map(|l| l[0].to_uci()).collect();
+        (moves, root.score, searcher.nodes, searcher.null_searches)
+    }
+
+    #[test]
+    fn null_move_pruning_saves_nodes_and_keeps_the_move() {
+        // An endgame from `bench` where Black is ahead, so many positions
+        // in the tree are already good enough for the side to move: about a
+        // quarter of the nodes, the same move and score.
+        let fen = "4k2r/1pb2ppp/1p2p3/1R1p4/3P4/2r1PN2/P4PPP/1R4K1 b - - 3 22";
+        let (moves_off, score_off, nodes_off, nulls_off) = search_counting(fen, 6, &with_tables());
+        let (moves_on, score_on, nodes_on, nulls_on) =
+            search_counting(fen, 6, &EngineConfig::default());
+        assert_eq!(nulls_off, 0);
+        assert!(nulls_on > 0);
+        assert_eq!((moves_on, score_on), (moves_off, score_off));
+        assert!(
+            nodes_on * 2 < nodes_off,
+            "{nodes_on} with null-move pruning, {nodes_off} without (score {score_off})"
+        );
+    }
+
+    #[test]
+    fn no_null_move_with_only_king_and_pawns() {
+        // Blocked pawns: no promotion can bring a piece back, so no null
+        // search is ever tried, and the search is exactly as without.
+        let fen = "8/8/3k4/1p1p4/1P1P4/3K4/8/8 w - - 0 1";
+        let on = search_counting(fen, 7, &EngineConfig::default());
+        assert_eq!(on.3, 0);
+        let off = search_counting(fen, 7, &with_tables());
+        assert_eq!((on.0, on.1, on.2), (off.0, off.1, off.2));
+    }
+
+    #[test]
+    fn null_move_guards() {
+        let config = EngineConfig::default();
+        let try_null = |fen: &str, depth: u8, config: &EngineConfig| {
+            let pos = Position::from_fen(fen).unwrap();
+            let mut searcher = Searcher::new(config, &[]);
+            searcher.pv.resize_with(usize::from(depth) + 2, Vec::new);
+            // The lowest beta: every evaluation reaches it.
+            let cut = searcher.null_move_cutoff(&pos, depth, 1, -MATE + 1);
+            (cut, searcher.null_searches)
+        };
+        // A normal middlegame at depth 3 tries it, and passing holds.
+        let middlegame = "r1bq1r1k/b1p1npp1/p2p3p/1p6/3PP3/1B2NN2/PP3PPP/R2Q1RK1 w - - 1 16";
+        assert_eq!(try_null(middlegame, 3, &config), (true, 1));
+        // Not at depth 2, nor with the option off.
+        assert_eq!(try_null(middlegame, 2, &config), (false, 0));
+        assert_eq!(try_null(middlegame, 3, &with_tables()), (false, 0));
+        // Not in check: White's king is checked by the bishop on b4.
+        let in_check = "rnbqk1nr/pppp1ppp/8/4p3/1b1P4/5N2/PPP1PPPP/RNBQKB1R w KQkq - 2 3";
+        assert_eq!(try_null(in_check, 5, &config), (false, 0));
+        // Not with only king and pawns, even with a queen on the other side.
+        let pawns_only = "3qk3/8/8/8/8/8/PPP5/4K3 w - - 0 1";
+        assert_eq!(try_null(pawns_only, 5, &config), (false, 0));
+        // Not when the evaluation is below beta: White is a queen down.
+        let pos = Position::from_fen("3qk3/8/8/8/8/8/PPP5/3RK3 w - - 0 1").unwrap();
+        let mut searcher = Searcher::new(&config, &[]);
+        searcher.pv.resize_with(8, Vec::new);
+        assert!(!searcher.null_move_cutoff(&pos, 5, 1, 0));
+        assert_eq!(searcher.null_searches, 0);
+    }
+
+    #[test]
+    fn null_move_off_searches_as_before() {
+        // With `NullMove` off, the default settings search exactly as the
+        // pins before S6.1 (see the pins with piece-square tables above).
+        let fen = crate::position::DEFAULT_FEN;
+        assert_eq!(
+            search_counting(fen, 4, &with_tables()),
+            (vec!["b1c3".to_string(), "g1f3".to_string()], 0, 4551, 0)
+        );
     }
 
     #[test]
@@ -1589,7 +1776,7 @@ mod tests {
         let mut searcher = Searcher::new(&config, &[]);
         searcher.set_limits(&node_limit(2), &NEVER_INTERRUPTED);
         searcher.pv.resize_with(1, Vec::new);
-        assert_eq!(searcher.negamax(&pos, 0, 0, -INFINITY, INFINITY), 0);
+        assert_eq!(searcher.negamax(&pos, 0, 0, -INFINITY, INFINITY, true), 0);
         assert!(searcher.stopped && searcher.nodes == 2);
         // At depth 1: the position, its first child at depth 0, then that
         // child's first capture. Neither the position nor any child is
@@ -1599,7 +1786,7 @@ mod tests {
         searcher.table = Some(&mut table);
         searcher.set_limits(&node_limit(3), &NEVER_INTERRUPTED);
         searcher.pv.resize_with(2, Vec::new);
-        assert_eq!(searcher.negamax(&pos, 1, 0, -INFINITY, INFINITY), 0);
+        assert_eq!(searcher.negamax(&pos, 1, 0, -INFINITY, INFINITY, true), 0);
         assert!(searcher.stopped && searcher.nodes == 3);
         assert!(table.probe(pos.zobrist_key).is_none());
         for m in legal_moves(&pos) {
