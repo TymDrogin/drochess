@@ -532,8 +532,9 @@ the code looks like. Notes on each row follow the tables.
   reached; under 5 %, so the roadmap asks for a check on the author's PC.
   A first version that zeroed the array gave no gain at all (−0.3 %
   `bench`); leaving the unused entries uninitialised (`MaybeUninit`, two
-  small `unsafe` slices) is what made the difference. The columns
-  "Speed" differ from the T1 row partly because that machine ran slower.
+  small `unsafe` slices) is what made the difference.
+  The machine ran faster for this row than for the T1 row, so compare with
+  the figures above, not with that row.
 
 ## How each column is measured
 
