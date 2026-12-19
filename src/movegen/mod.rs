@@ -21,7 +21,10 @@
 //! See <https://www.chessprogramming.org/Move_Generation>.
 
 pub mod constants;
+mod list;
 mod perft;
+
+pub use list::{MAX_MOVES, MoveList, ScoredMove};
 
 pub use perft::{perft, perft_divide};
 
@@ -51,10 +54,8 @@ const CAPTURE_PROMOTIONS: [MoveFlags; 4] = [
 ];
 
 /// Every pseudo-legal move for the side to move.
-pub fn pseudo_legal_moves(pos: &Position) -> Vec<Move> {
-    // 218 is the most moves any legal chess position has, so the list never
-    // grows after this allocation.
-    let mut moves = Vec::with_capacity(218);
+pub fn pseudo_legal_moves(pos: &Position) -> MoveList {
+    let mut moves = MoveList::new();
     let masks = Masks::new(pos);
 
     pawn_moves(pos, &masks, &mut moves);
@@ -72,8 +73,8 @@ pub fn pseudo_legal_moves(pos: &Position) -> Vec<Move> {
 /// queen. The same moves, in the same order, as filtering
 /// [`pseudo_legal_moves`] with [`Move::is_capture_or_queen_promotion`], but
 /// without generating the quiet moves first.
-pub fn pseudo_legal_captures(pos: &Position) -> Vec<Move> {
-    let mut moves = Vec::with_capacity(32);
+pub fn pseudo_legal_captures(pos: &Position) -> MoveList {
+    let mut moves = MoveList::new();
     let mut masks = Masks::new(pos);
     // The pieces may only move onto enemy pieces.
     masks.targets = masks.enemies;
@@ -107,9 +108,10 @@ pub(crate) fn assert_captures_match_filtering(pos: &Position, depth: u8) {
 /// position to check, by [`make_move_if_legal`]. Castling is already fully checked
 /// when generated.
 pub fn legal_moves(pos: &Position) -> Vec<Move> {
-    let mut moves = pseudo_legal_moves(pos);
-    moves.retain(|&m| make_move_if_legal(pos, m).is_some());
-    moves
+    pseudo_legal_moves(pos)
+        .iter()
+        .filter(|&m| make_move_if_legal(pos, m).is_some())
+        .collect()
 }
 
 /// Plays the pseudo-legal move `m` on a copy of `pos` and returns the result,
@@ -163,7 +165,7 @@ impl Masks {
 // up costs nothing at runtime.
 
 #[inline(always)]
-fn knight_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+fn knight_moves(pos: &Position, masks: &Masks, moves: &mut MoveList) {
     for from in pos
         .board
         .get_bitboard_of(PieceType::Knight, pos.side_to_move)
@@ -174,7 +176,7 @@ fn knight_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
 }
 
 #[inline(always)]
-fn bishop_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+fn bishop_moves(pos: &Position, masks: &Masks, moves: &mut MoveList) {
     for from in pos
         .board
         .get_bitboard_of(PieceType::Bishop, pos.side_to_move)
@@ -185,7 +187,7 @@ fn bishop_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
 }
 
 #[inline(always)]
-fn rook_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+fn rook_moves(pos: &Position, masks: &Masks, moves: &mut MoveList) {
     for from in pos.board.get_bitboard_of(PieceType::Rook, pos.side_to_move) {
         let attacks = rook_attacks(from, masks.occupancy);
         push_piece_moves(from, attacks & masks.targets, masks.enemies, moves);
@@ -193,7 +195,7 @@ fn rook_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
 }
 
 #[inline(always)]
-fn queen_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+fn queen_moves(pos: &Position, masks: &Masks, moves: &mut MoveList) {
     for from in pos
         .board
         .get_bitboard_of(PieceType::Queen, pos.side_to_move)
@@ -207,7 +209,7 @@ fn queen_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
 /// taking its one square, means a board without a king gives no king moves
 /// rather than a panic.
 #[inline(always)]
-fn king_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+fn king_moves(pos: &Position, masks: &Masks, moves: &mut MoveList) {
     for from in pos.board.get_bitboard_of(PieceType::King, pos.side_to_move) {
         let attacks = KING_ATTACKS[from.get_index()];
         push_piece_moves(from, attacks & masks.targets, masks.enemies, moves);
@@ -216,12 +218,7 @@ fn king_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
 
 /// Adds a move from `from` to each square in `destinations`, flagged as a
 /// capture when an enemy piece stands there.
-fn push_piece_moves(
-    from: Square,
-    destinations: Bitboard,
-    enemies: Bitboard,
-    moves: &mut Vec<Move>,
-) {
+fn push_piece_moves(from: Square, destinations: Bitboard, enemies: Bitboard, moves: &mut MoveList) {
     for to in destinations {
         let flags = if enemies.contains(to) {
             MoveFlags::Capture
@@ -236,7 +233,7 @@ fn push_piece_moves(
 /// Stockfish and Ethereal do. Each target square then gives back its origin
 /// by shifting the other way.
 #[inline(always)]
-fn pawn_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+fn pawn_moves(pos: &Position, masks: &Masks, moves: &mut MoveList) {
     let us = pos.side_to_move;
     let pawns = pos.board.get_bitboard_of(PieceType::Pawn, us).as_u64();
     let empty = !masks.occupancy.as_u64();
@@ -279,7 +276,7 @@ fn pawn_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
 /// the same order: pushes to the last rank as queen promotions only, then
 /// the captures, then en passant.
 #[inline(always)]
-fn pawn_captures(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+fn pawn_captures(pos: &Position, masks: &Masks, moves: &mut MoveList) {
     let us = pos.side_to_move;
     let pawns = pos.board.get_bitboard_of(PieceType::Pawn, us).as_u64();
     let empty = !masks.occupancy.as_u64();
@@ -307,14 +304,14 @@ fn pawn_captures(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
 }
 
 /// Adds a pawn move to each square in `destinations`, coming from `dir` back.
-fn push_pawn_moves(destinations: u64, dir: i32, flags: MoveFlags, moves: &mut Vec<Move>) {
+fn push_pawn_moves(destinations: u64, dir: i32, flags: MoveFlags, moves: &mut MoveList) {
     for to in Bitboard::new(destinations) {
         moves.push(Move::encode(from_square(to, dir), to, flags));
     }
 }
 
 /// Adds the four promotions to each square in `destinations`.
-fn push_promotions(destinations: u64, dir: i32, flags: &[MoveFlags; 4], moves: &mut Vec<Move>) {
+fn push_promotions(destinations: u64, dir: i32, flags: &[MoveFlags; 4], moves: &mut MoveList) {
     for to in Bitboard::new(destinations) {
         let from = from_square(to, dir);
         for &flag in flags {
@@ -336,7 +333,7 @@ fn from_square(to: Square, dir: i32) -> Square {
 /// Ethereal also checks the landing square here, although the legality
 /// filter would catch it, so castling moves are fully legal on their own.
 #[inline(always)]
-fn castling_moves(pos: &Position, masks: &Masks, moves: &mut Vec<Move>) {
+fn castling_moves(pos: &Position, masks: &Masks, moves: &mut MoveList) {
     let us = pos.side_to_move;
     let them = us.opposite();
     let side = us as usize;
@@ -433,7 +430,7 @@ mod tests {
     const KIWIPETE: &str = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
 
     fn moves_of(fen: &str) -> Vec<Move> {
-        pseudo_legal_moves(&Position::from_fen(fen).unwrap())
+        pseudo_legal_moves(&Position::from_fen(fen).unwrap()).to_vec()
     }
 
     fn sq(name: &str) -> Square {
@@ -471,7 +468,7 @@ mod tests {
             let pos = Position::from_fen(fen).unwrap();
             let own = pos.board.occupancy[pos.side_to_move as usize];
             let enemies = pos.board.occupancy[pos.side_to_move.opposite() as usize];
-            for m in pseudo_legal_moves(&pos) {
+            for m in pseudo_legal_moves(&pos).iter() {
                 let to = m.get_to_square();
                 assert!(!own.contains(to), "{m} lands on its own piece");
                 if !m.is_ep_capture() {

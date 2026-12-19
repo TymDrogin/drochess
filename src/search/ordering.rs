@@ -8,6 +8,7 @@
 //! [`sort_by_mvv_lva`] alone.
 
 use crate::eval::PIECE_VALUES;
+use crate::movegen::{MoveList, ScoredMove};
 use crate::position::Position;
 use crate::types::{Move, PieceType};
 
@@ -60,11 +61,12 @@ fn capture_key(pos: &Position, m: Move) -> u16 {
 /// move remembered in the transposition table safe to play: a move stored
 /// for another position that shares the key, which can happen though it's
 /// very unlikely, isn't in the list, and is then simply not moved forward.
-pub(super) fn order_moves(pos: &Position, moves: &mut [Move], first: Option<Move>) {
+pub(super) fn order_moves(pos: &Position, list: &mut MoveList, first: Option<Move>) {
+    let moves = list.as_mut_slice();
     // Stage 1: the first move. Moves before `placed` are already placed.
     let mut placed = 0;
     if let Some(first) = first
-        && let Some(i) = moves.iter().position(|&m| m == first)
+        && let Some(i) = moves.iter().position(|e| e.mv == first)
     {
         moves[..=i].rotate_right(1);
         placed = 1;
@@ -74,7 +76,7 @@ pub(super) fn order_moves(pos: &Position, moves: &mut [Move], first: Option<Move
     // by one. Only the captures, usually a handful, are looked up and sorted.
     let mut captures = placed;
     for i in placed..moves.len() {
-        if moves[i].is_capture() {
+        if moves[i].mv.is_capture() {
             moves[captures..=i].rotate_right(1);
             captures += 1;
         }
@@ -85,11 +87,21 @@ pub(super) fn order_moves(pos: &Position, moves: &mut [Move], first: Option<Move
 
 /// Sorts `captures` by MVV-LVA, the highest [`capture_key`] first. It
 /// expects captures and promotions and does not separate out quiet moves: a
-/// promotion that captures nothing has key 0 and sorts last. The sort is
-/// stable, so equal keys keep their old (generation) order.
-pub(super) fn sort_by_mvv_lva(pos: &Position, captures: &mut [Move]) {
-    if captures.len() > 1 {
-        captures.sort_by_key(|&m| std::cmp::Reverse(capture_key(pos, m)));
+/// promotion that captures nothing has key 0 and sorts last. Each key is
+/// worked out once and stored in the entry; the sort is a stable insertion
+/// sort, so equal keys keep their old (generation) order.
+pub(super) fn sort_by_mvv_lva(pos: &Position, captures: &mut [ScoredMove]) {
+    for e in captures.iter_mut() {
+        e.key = capture_key(pos, e.mv);
+    }
+    for i in 1..captures.len() {
+        let entry = captures[i];
+        let mut j = i;
+        while j > 0 && captures[j - 1].key < entry.key {
+            captures[j] = captures[j - 1];
+            j -= 1;
+        }
+        captures[j] = entry;
     }
 }
 
@@ -104,9 +116,10 @@ mod tests {
         // rook e6, pawns b5 and f5. The pawn takes the queen, the knight
         // takes the rook, and then the knight takes the two pawns.
         let pos = Position::from_fen("7k/8/4r3/1p3p2/q2N4/1P6/8/3Q3K w - - 0 1").unwrap();
-        let mut moves = pseudo_legal_moves(&pos);
-        let generated = moves.clone();
-        order_moves(&pos, &mut moves, None);
+        let mut list = pseudo_legal_moves(&pos);
+        let generated = list.to_vec();
+        order_moves(&pos, &mut list, None);
+        let moves = list.to_vec();
         let uci: Vec<String> = moves.iter().map(|m| m.to_uci()).collect();
         assert_eq!(&uci[..2], ["b3a4", "d4e6"]);
         assert_eq!(moves.iter().filter(|m| m.is_capture()).count(), 4);
@@ -122,10 +135,13 @@ mod tests {
     fn ordering_a_list_longer_than_any_legal_list_does_not_panic() {
         // A pseudo-legal list is not bounded by 218, the most legal moves.
         let pos = Position::from_fen(crate::position::DEFAULT_FEN).unwrap();
-        let one = pseudo_legal_moves(&pos);
-        let mut moves: Vec<Move> = one.iter().cycle().take(300).copied().collect();
+        let one = pseudo_legal_moves(&pos).to_vec();
+        let mut moves = MoveList::new();
+        for &m in one.iter().cycle().take(crate::movegen::MAX_MOVES) {
+            moves.push(m);
+        }
         order_moves(&pos, &mut moves, None);
-        assert_eq!(moves.len(), 300);
+        assert_eq!(moves.len(), crate::movegen::MAX_MOVES);
     }
 
     #[test]
@@ -134,7 +150,7 @@ mod tests {
         // knight d4, king h1. Black: rook b8, pawn e6, king h8.
         let pos = Position::from_fen("1r5k/P7/4p3/8/3N4/8/8/7K w - - 0 1").unwrap();
         let mut moves = crate::movegen::pseudo_legal_captures(&pos);
-        sort_by_mvv_lva(&pos, &mut moves);
+        sort_by_mvv_lva(&pos, moves.as_mut_slice());
         let uci: Vec<String> = moves.iter().map(|m| m.to_uci()).collect();
         assert_eq!(uci, ["a7b8q", "a7b8r", "a7b8b", "a7b8n", "d4e6", "a7a8q"]);
     }
@@ -146,9 +162,11 @@ mod tests {
         order_moves(&pos, &mut by_mvv_lva, None);
         // A quiet move asked for first goes in front; the rest keep the
         // order they have without it.
+        let by_mvv_lva = by_mvv_lva.to_vec();
         let quiet = *by_mvv_lva.last().unwrap();
         let mut moves = pseudo_legal_moves(&pos);
         order_moves(&pos, &mut moves, Some(quiet));
+        let moves = moves.to_vec();
         let rest: Vec<Move> = by_mvv_lva.iter().copied().filter(|&m| m != quiet).collect();
         assert_eq!((moves[0], &moves[1..]), (quiet, &rest[..]));
         // A move from elsewhere (Black's h8g8) changes nothing.
@@ -159,6 +177,6 @@ mod tests {
         );
         let mut moves = pseudo_legal_moves(&pos);
         order_moves(&pos, &mut moves, Some(foreign));
-        assert_eq!(moves, by_mvv_lva);
+        assert_eq!(moves.to_vec(), by_mvv_lva);
     }
 }

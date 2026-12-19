@@ -150,7 +150,7 @@ mod tests {
         let from = Square::new_from_algebraic_notation(from).unwrap();
         let to = Square::new_from_algebraic_notation(to).unwrap();
         pseudo_legal_moves(pos)
-            .into_iter()
+            .iter()
             .find(|m| {
                 m.get_from_square() == from
                     && m.get_to_square() == to
@@ -323,10 +323,10 @@ mod tests {
         ];
         for fen in fens {
             let pos = Position::from_fen(fen).unwrap();
-            for m in pseudo_legal_moves(&pos) {
+            for m in pseudo_legal_moves(&pos).iter() {
                 let child = pos.make_move(m);
                 assert_eq!(child.zobrist_key, Zobrist::hash(&child));
-                for m2 in pseudo_legal_moves(&child) {
+                for m2 in pseudo_legal_moves(&child).iter() {
                     let grandchild = child.make_move(m2);
                     assert_eq!(grandchild.zobrist_key, Zobrist::hash(&grandchild));
                 }
