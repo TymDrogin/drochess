@@ -38,6 +38,7 @@ the code looks like. Notes on each row follow the tables.
 | T1: tests and tooling, `v0.7.2` | 2026-12-19 | 8.2 M (130,517,579 nodes, depth 6) | 40 M | 0 (same moves as `v0.7.1`) | 570 KB (465 KB stripped) | 18.7 MB |
 | M10.1: move list on the stack | 2026-12-19 | 11.1 M (130,517,579 nodes, depth 6) | 46 M | 0 (same moves as `v0.7.2`) | 563 KB (459 KB stripped) | 18.7 MB |
 | M10.2: one copy per move | 2026-12-19 | 11.6 M (130,517,579 nodes, depth 6) | 51 M | 0 (same moves as `v0.7.2`) | 564 KB (460 KB stripped) | 18.7 MB |
+| S6.1: null-move pruning | 2026-12-19 | 12.1 M (123,483,763 nodes, depth 6) | 47 M | +133 ± 43 vs `v0.7.2` (114 W, 41 L, 45 D) | 565 KB (461 KB stripped) | 18.6 MB |
 
 ### Code
 
@@ -72,6 +73,7 @@ the code looks like. Notes on each row follow the tables.
 | T1: tests and tooling, `v0.7.2` | 2 | 3,335 | 3,952 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 9.3 s |
 | M10.1: move list on the stack | 0 | 3,460 | 3,985 | 170 | 256 (+10 ignored) | 0 | 15 | 7 | 7 | 6.3 s |
 | M10.2: one copy per move | 0 | 3,465 | 4,000 | 170 | 256 (+10 ignored) | 0 | 15 | 7 | 7 | 8.0 s |
+| S6.1: null-move pruning | 0 | 3,393 | 4,297 | 165 | 265 (+11 ignored) | 0 | 15 | 7 | 7 | 7.0 s |
 
 ### Notes
 
@@ -560,6 +562,24 @@ the code looks like. Notes on each row follow the tables.
   (2bd5593), 10 runs each, alternating: 13.76 s (±1.9 %) → 13.15 s
   (±1.7 %), **+4.7 %** speed; every run of the new build beat every run of
   the old.
+- **S6.1: null-move pruning:** at depth 3 or more, when the evaluation
+  already reaches `beta`, the side to move passes (`Position::pass_turn`)
+  and a search shallower by R = 2 + depth / 4, with a zero window, decides
+  whether even that holds; if so, the position is cut off at `beta`. Not in
+  check, not with only king and pawns (zugzwang), not twice in a row, never
+  at the root. The `NullMove` option (on by default) turns it off, and then
+  the search is exactly as before (`bench` 6: 130,517,579). With it on,
+  `bench` 6 gives 123,483,763 nodes, only −5 %, because one position (37,
+  many pieces attacking each other) is 85 % of `bench` and is almost all
+  quiescence; the other 48 positions go from 20.3 M to 12.0 M nodes
+  (−41 %), and a quiet endgame in the tests needs a quarter of the nodes
+  for the same move. Next to `origin/dev` on the same machine, averages of
+  10 runs: `bench` 11.23 M (±8.0 %) → 12.14 M (±4.0 %) nodes/s, time
+  11.6 s → 10.2 s (−12 %); `perft 6` 48.8 M → 47.2 M, −3.3 %, inside the
+  spread (no move-generation change). Match against `v0.7.2`, 200 games at
+  10+0.1: 114 wins, 41 losses, 45 draws, **+133 ± 43 Elo**. The line counts
+  were taken with tokei 15, newly installed on this machine, which may
+  count a little differently from the earlier rows.
 
 ## How each column is measured
 

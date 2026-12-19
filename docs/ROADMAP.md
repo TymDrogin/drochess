@@ -609,6 +609,17 @@ as in Stockfish. Whether make/unmake is then worth it is decided there.
 Recorded 2026-12-19, kept apart from the raw-speed work; each needs a
 match (SPRT comes back here):
 
+- **Null-move pruning** (step 1; moved from "Later" on 2026-12-19; Opus,
+  design and code gates). When the side to move is already at or above
+  `beta`, it passes, and a shallower search (by R = 2 + depth / 4) decides
+  whether even that holds; then the position is cut off. Not in check, not
+  with only king and pawns (zugzwang), not twice in a row, never at the
+  root. A run-time option `NullMove` (on by default) turns it off.
+  **Done 2026-12-19:** +133 ± 43 Elo against `v0.7.2`
+  (200 games at 10+0.1: 114 W, 41 L, 45 D). `bench` 6 130,517,579 →
+  123,483,763 nodes (−5 %; −41 % without position 37, which is nearly all
+  quiescence), time −12 % against `dev`. With `NullMove` off, the old
+  count exactly.
 - **Skip losing captures in quiescence**, first a simple test (a more
   valuable piece takes a defended one), then SEE (static exchange
   evaluation). An experiment cut `bench` 6 from 130.5 M to 53.3 M
@@ -648,8 +659,8 @@ tables as S3 and the clock as S4 (both above), and analysis as S5
   from about 2008 (D33).
   It would raise the inline-copy limit and allow PEXT in every such build.
 - Tapered (PeSTO-style) evaluation (S3 step 3, optional).
-- Further search features beyond S6: null-move pruning, late-move
-  reductions, checks in quiescence search.
+- Further search features beyond S6: late-move reductions, checks in
+  quiescence search (null-move pruning moved to S6 step 1, 2026-12-19).
 - Using more than one CPU core (2026-12-16). Today the engine runs on one
   thread, which on a 20-thread desktop shows as about 5% CPU.
   - Multi-threaded perft: each first move counted on its own thread.
