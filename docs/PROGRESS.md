@@ -69,7 +69,7 @@ the code looks like. Notes on each row follow the tables.
 | S3 + S4: piece-square tables, UCI and time management, `v0.7.1` | 7 | 3,335 | 3,954 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 11.7 s |
 | T1.2: Rust 2024 and pinned toolchain | 0 | 3,335 | 3,952 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 7.1 s |
 | T1: tests and tooling, `v0.7.2` | 2 | 3,335 | 3,952 | 169 | 253 (+10 ignored) | 0 | 15 | 5 | 7 | 9.3 s |
-| M10.1: move list on the stack | 0 | 3,460 | 3,985 | 170 | 255 (+10 ignored) | 0 | 15 | 7 | 7 | 6.3 s |
+| M10.1: move list on the stack | 0 | 3,460 | 3,985 | 170 | 256 (+10 ignored) | 0 | 15 | 7 | 7 | 6.3 s |
 
 ### Notes
 
@@ -532,7 +532,8 @@ the code looks like. Notes on each row follow the tables.
   reached; under 5 %, so the roadmap asks for a check on the author's PC.
   A first version that zeroed the array gave no gain at all (−0.3 %
   `bench`); leaving the unused entries uninitialised (`MaybeUninit`, two
-  small `unsafe` slices) is what made the difference.
+  small `unsafe` slices) is what made the difference; D30 now allows them
+  (2026-12-19). A push past 256 moves panics in every build.
   The machine ran faster for this row than for the T1 row, so compare with
   the figures above, not with that row.
 

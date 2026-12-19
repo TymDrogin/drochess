@@ -14,9 +14,9 @@ use std::ops::Index;
 
 /// How many moves a list holds. The most any legal chess position has is
 /// 218, so 256 is the next round number above it, with room for pseudo-legal
-/// moves that leave the king in check. (A hand-made FEN with many extra
-/// queens can have more; the moves past the 256th are then dropped rather
-/// than crashing the engine, and a test build asserts.)
+/// moves that leave the king in check. A hand-made FEN with many extra
+/// queens can have more; pushing past the 256th move panics, in every build,
+/// rather than silently dropping moves.
 pub const MAX_MOVES: usize = 256;
 
 /// A move and its ordering key. 4 bytes: the list is 1 KiB.
@@ -55,14 +55,18 @@ impl MoveList {
         list
     }
 
-    /// Adds `m` with key 0. Past [`MAX_MOVES`] the move is dropped.
+    /// Adds `m` with key 0.
+    ///
+    /// # Panics
+    /// If the list already holds [`MAX_MOVES`] moves, in every build.
     #[inline(always)]
     pub fn push(&mut self, m: Move) {
-        debug_assert!(self.len < MAX_MOVES, "move list overflow");
-        if self.len < MAX_MOVES {
-            self.entries[self.len] = MaybeUninit::new(ScoredMove { mv: m, key: 0 });
-            self.len += 1;
-        }
+        assert!(
+            self.len < MAX_MOVES,
+            "move list overflow: more than {MAX_MOVES} moves in one position"
+        );
+        self.entries[self.len] = MaybeUninit::new(ScoredMove { mv: m, key: 0 });
+        self.len += 1;
     }
 
     /// How many moves the list holds.
@@ -194,5 +198,14 @@ mod tests {
             list.push(mv((i % 64) as u8, (i / 64) as u8 + 1));
         }
         assert_eq!(list.len(), MAX_MOVES);
+    }
+
+    #[test]
+    #[should_panic(expected = "move list overflow")]
+    fn pushing_past_the_capacity_panics() {
+        let mut list = MoveList::new();
+        for i in 0..=MAX_MOVES {
+            list.push(mv((i % 64) as u8, (i / 64) as u8 + 1));
+        }
     }
 }
