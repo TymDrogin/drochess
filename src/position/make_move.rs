@@ -14,16 +14,25 @@ impl Position {
     /// `pseudo_legal_moves`; anything else is a bug in the caller.
     pub fn make_move(&self, m: Move) -> Position {
         let mut next = *self;
-        next.apply(m);
+        self.make_move_into(m, &mut next);
+        next
+    }
+
+    /// Writes the position after `m` into `out`, replacing whatever it held.
+    /// Same as [`Position::make_move`], but the 128-byte position is copied
+    /// once, straight into the caller's slot, instead of being returned and
+    /// moved on (the search reuses one slot for all of a node's moves).
+    pub fn make_move_into(&self, m: Move, out: &mut Position) {
+        *out = *self;
+        out.apply(m);
         // The full recompute is slow, so only debug builds (and every test)
         // check the incremental hash against it.
         debug_assert_eq!(
-            next.zobrist_key,
-            Zobrist::hash(&next),
+            out.zobrist_key,
+            Zobrist::hash(out),
             "incremental hash differs after {m} in {}",
             self.to_fen()
         );
-        next
     }
 
     fn apply(&mut self, m: Move) {
